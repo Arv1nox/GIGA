@@ -27,13 +27,6 @@ type Notice = {
 
 const NOTICE_STORE = 'gigaribo-notices-v1';
 
-// Sample notifications for the demo.
-const initialNotices: Notice[] = [
-  { id: 'welcome', icon: 'gift', title: 'Welcome to GIGAribo', body: 'Use code GIGA10 for 10% off your first booking (demo offer).', time: 'Just now', route: '/settings/promo', unread: true },
-  { id: 'requests', icon: 'file-text', title: 'Your requests', body: 'Add a service to Requests, then pick a date and check out.', time: 'Today', route: '/(tabs)/requests', unread: true },
-  { id: 'top-rated', icon: 'star', title: 'Top rated near you', body: 'Roofing and House cleaning are both rated 4.9 this week.', time: 'Yesterday', route: '/(tabs)/explore', unread: false },
-];
-
 export default function ShopScreen() {
   const colors = useColors();
   const { location, favorites, toggleFavorite, allServices, customServices, requests, myRatings } = useMarketplace();
@@ -84,7 +77,7 @@ export default function ShopScreen() {
     if (request.status === 'Pending checkout') {
       const id = `added-${request.id}`;
       addedNotices.push({ id, icon: 'plus-circle', title: 'Request added', body: `${name} is waiting for checkout. Tap to finish.`, time: whenAdded(request.createdAt), route: { pathname: '/(tabs)/requests', params: { checkout: request.id, t: request.id } } as Href, unread: !isRead(id) });
-    } else if (request.status === 'Placed (demo)') {
+    } else if (request.status === 'Placed') {
       if (request.providerStatus === 'completed' && request.providerNotified && !myRatings[request.id]) {
         const id = `rate-${request.id}`;
         rateNotices.push({ id, icon: 'star', title: 'Your service is done', body: `${name} was completed. Tap to rate it.`, time: 'Recently', route: { pathname: '/(tabs)/requests', params: { tab: 'history', rate: request.id } } as Href, unread: !isRead(id) });
@@ -97,9 +90,8 @@ export default function ShopScreen() {
       }
     }
   }
-  const sampleNotices = initialNotices.map((notice) => ({ ...notice, unread: notice.unread && !isRead(notice.id) }));
   const allNotices = noticesLoaded
-    ? [...rateNotices, ...acceptedNotices, ...placedNotices, ...addedNotices, ...sampleNotices].filter((notice) => !noticeStore.dismissed.includes(notice.id))
+    ? [...rateNotices, ...acceptedNotices, ...placedNotices, ...addedNotices].filter((notice) => !noticeStore.dismissed.includes(notice.id))
     : [];
   const unreadCount = allNotices.filter((notice) => notice.unread).length;
   // Place the popup just under the bell (page top padding + scroll padding + header height).
@@ -174,6 +166,7 @@ export default function ShopScreen() {
           </View>
         </View>
 
+        {featured.length > 0 ? (
         <View style={styles.section}>
           <SectionHeading title="Featured services" action="See all" onAction={() => router.push('/(tabs)/explore')} />
           <ServiceGrid>
@@ -189,8 +182,16 @@ export default function ShopScreen() {
             ))}
           </ServiceGrid>
         </View>
+        ) : (
+          <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={[styles.partnerIcon, { backgroundColor: colors.categoryBlue }]}><Feather name="search" size={20} color={colors.primary} /></View>
+            <Text style={[styles.partnerTitle, { color: colors.foreground, marginTop: 10 }]}>No services yet</Text>
+            <Text style={[styles.partnerCopy, { color: colors.mutedForeground }]}>Local providers are joining GIGAribo. Check back soon, or offer your own service.</Text>
+            <View style={{ marginTop: 12, alignSelf: 'stretch' }}><ActionButton label="Become a provider" secondary onPress={() => router.push('/register-provider')} /></View>
+          </View>
+        )}
 
-        {activeCustom.length > 0 || selectedCategory ? (
+        {selectedCategory ? (
           <View style={styles.section}>
             <SectionHeading
               title={selectedTitle ? `New from local providers · ${selectedTitle}` : 'New from local providers'}
@@ -223,30 +224,20 @@ export default function ShopScreen() {
           </View>
         ) : null}
 
-        <Pressable onPress={() => router.push('/settings/promo')} style={styles.promo}>
-          <LinearGradient colors={['#2860E8', '#38B6F5']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.promoGradient}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.promoTag}>FIRST BOOKING TREAT</Text>
-              <Text style={styles.promoTitle}>10% off with code GIGA10</Text>
-              <Text style={styles.promoCopy}>Apply it at checkout (demo offer).</Text>
-            </View>
-            <Text style={styles.promoEmoji}>🎁</Text>
-          </LinearGradient>
-        </Pressable>
-
         <Pressable onPress={() => router.push('/(tabs)/explore')} style={[styles.partnerCard, { backgroundColor: colors.card }]}>
           <View style={[styles.partnerIcon, { backgroundColor: colors.categoryBlue }]}><Feather name="award" size={20} color={colors.primary} /></View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.partnerTitle, { color: colors.foreground }]}>Local service partners</Text>
-            <Text style={[styles.partnerCopy, { color: colors.mutedForeground }]}>Explore sample services for your neighborhood.</Text>
+            <Text style={[styles.partnerCopy, { color: colors.mutedForeground }]}>Explore services from providers in your neighborhood.</Text>
           </View>
           <Feather name="arrow-right" size={17} color={colors.primary} />
         </Pressable>
 
+        {allServices.length > 4 ? (
         <View style={styles.section}>
-          <SectionHeading title="Popular near you" action="Browse" onAction={() => router.push('/(tabs)/explore')} />
+          <SectionHeading title="More near you" action="Browse" onAction={() => router.push('/(tabs)/explore')} />
           <View style={{ gap: 12 }}>
-            {allServices.slice(2, 5).map((service) => (
+            {allServices.slice(4, 7).map((service) => (
               <ServiceRow
                 key={service.id}
                 service={service}
@@ -257,11 +248,8 @@ export default function ShopScreen() {
             ))}
           </View>
         </View>
+        ) : null}
 
-        <View style={[styles.bottomNote, { backgroundColor: colors.accent }]}>
-          <Feather name="shield" size={16} color={colors.primary} />
-          <Text style={[styles.bottomNoteText, { color: colors.foreground }]}>Sample listings and prices for preview.</Text>
-        </View>
         <View style={{ marginTop: 8 }}><ActionButton label="View my requests" secondary onPress={() => router.push('/(tabs)/requests')} /></View>
       </ScrollView>
 
@@ -378,12 +366,7 @@ const styles = StyleSheet.create({
   section: { marginBottom: 23 },
   clearFilter: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', marginBottom: 10, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, backgroundColor: 'rgba(40,96,232,0.1)' },
   categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 },
-  promo: { borderRadius: 20, overflow: 'hidden', marginBottom: 23 },
-  promoGradient: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 16 },
-  promoTag: { color: '#FFFFFF', fontSize: 9, fontWeight: '800', letterSpacing: 1, opacity: 0.85 },
-  promoTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', marginTop: 4 },
-  promoCopy: { color: '#FFFFFF', fontSize: 11, marginTop: 4, opacity: 0.9 },
-  promoEmoji: { fontSize: 38 },
+  emptyCard: { borderWidth: 1, borderRadius: 20, padding: 18, marginBottom: 23, alignItems: 'flex-start' },
   partnerCard: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 14, borderRadius: 18, marginBottom: 23 },
   partnerIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   partnerTitle: { fontSize: 13, fontWeight: '800' },

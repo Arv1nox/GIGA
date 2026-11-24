@@ -9,7 +9,7 @@ import { fetchTakenSlots } from '@/lib/remoteBookings';
 import { formatCheckoutPrice, formatHour, getServiceSlots, getWorkingHours, type CheckoutDetails, type Service, type ServiceRequest } from '@/constants/marketplace';
 
 type Mode = 'checkout' | 'success' | 'cancelConfirm' | 'removeConfirm' | 'cancelled';
-type Section = 'schedule' | 'payment' | 'promo' | null;
+type Section = 'schedule' | null;
 
 type Props = {
   request: ServiceRequest;
@@ -21,30 +21,6 @@ type Props = {
   onCancel: () => Promise<void>;
   onRemove: () => Promise<void>;
 };
-
-const paymentOptions: CheckoutDetails['paymentMethod'][] = ['Pay after service', 'Demo card'];
-
-function Choice({
-  label,
-  selected,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-}) {
-  const colors = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={[styles.choice, { backgroundColor: selected ? colors.accent : colors.card, borderColor: selected ? colors.primary : colors.border }]}
-    >
-      <Text style={[styles.choiceLabel, { color: selected ? colors.primary : colors.foreground }]}>{label}</Text>
-    </Pressable>
-  );
-}
 
 const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -127,8 +103,8 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
   const [section, setSection] = useState<Section>(null);
   const [date, setDate] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
-  const [payment, setPayment] = useState<CheckoutDetails['paymentMethod']>('Pay after service');
-  const [promo, setPromo] = useState<CheckoutDetails['promoCode']>(null);
+  // Customers pay the provider directly after the service; no online payment is taken.
+  const payment: CheckoutDetails['paymentMethod'] = 'Pay after service';
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   // Bookings open from tomorrow up to about 3 months ahead.
@@ -157,7 +133,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
     const keys = new Set<string>();
     for (const item of remoteTaken) keys.add(`${item.date}|${item.slot}`);
     for (const item of requests) {
-      if (item.id === request.id || item.serviceId !== service.id || item.status !== 'Placed (demo)' || !item.checkout) continue;
+      if (item.id === request.id || item.serviceId !== service.id || item.status !== 'Placed' || !item.checkout) continue;
       if (item.providerStatus === 'declined' || item.providerStatus === 'cancelled') continue;
       keys.add(`${item.checkout.scheduledDate}|${item.checkout.timeSlot}`);
     }
@@ -171,8 +147,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
   const resultDate = request.checkout
     ? new Date(`${request.checkout.scheduledDate}T12:00:00`).toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })
     : selectedDate;
-  const discount = promo === 'GIGA10' ? Math.round(service.price * 0.1) : 0;
-  const total = service.price - discount;
+  const total = service.price;
   const bottom = Platform.OS === 'web' ? 34 : insets.bottom + 14;
 
   // After the request is placed, show the confirmation, then send the customer to the home screen.
@@ -188,7 +163,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
     setSubmitting(true);
     setError('');
     try {
-      await onPlace({ scheduledDate: date, timeSlot: time, paymentMethod: payment, promoCode: promo });
+      await onPlace({ scheduledDate: date, timeSlot: time, paymentMethod: payment });
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       if (message.startsWith('That time')) {
@@ -197,7 +172,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
         setTime(null);
         loadTaken();
       } else {
-        setError('Could not save your demo request. Please try again.');
+        setError('Could not save your request. Please try again.');
       }
     } finally {
       setSubmitting(false);
@@ -235,7 +210,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={1} style={[styles.serviceName, { color: colors.foreground }]}>{service.title}</Text>
-                  <Text style={[styles.summaryHint, { color: colors.mutedForeground }]}>{service.provider} · Demo listing</Text>
+                  <Text style={[styles.summaryHint, { color: colors.mutedForeground }]}>{service.provider}</Text>
                 </View>
                 <Text style={[styles.summaryPrice, { color: colors.foreground }]}>{formatCheckoutPrice(service.price)}</Text>
               </View>
@@ -284,52 +259,20 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
                 </View>
               ) : null}
 
-              <Pressable accessibilityRole="button" onPress={() => setSection(section === 'payment' ? null : 'payment')} style={[styles.optionRow, { borderBottomColor: colors.border }]}>
-                <View style={[styles.rowIcon, { backgroundColor: colors.categoryLavender }]}><Feather name="credit-card" size={17} color={colors.primary} /></View>
+              <View style={[styles.optionRow, { borderBottomColor: colors.border }]}>
+                <View style={[styles.rowIcon, { backgroundColor: colors.categoryLavender }]}><Feather name="clock" size={17} color={colors.primary} /></View>
                 <Text style={[styles.rowLabel, { color: colors.foreground }]}>Payment</Text>
                 <Text style={[styles.rowValue, { color: colors.foreground }]}>{payment}</Text>
-                <Feather name="chevron-right" size={17} color={colors.mutedForeground} />
-              </Pressable>
-              {section === 'payment' ? (
-                <View style={styles.optionContent}>
-                  {paymentOptions.map((option) => (
-                    <Pressable key={option} accessibilityRole="button" accessibilityState={{ selected: payment === option }} onPress={() => { setPayment(option); setSection(null); }} style={styles.choiceLine}>
-                      <Feather name={option === 'Demo card' ? 'credit-card' : 'clock'} size={17} color={colors.primary} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.choiceLineTitle, { color: colors.foreground }]}>{option}</Text>
-                        <Text style={[styles.choiceLineHint, { color: colors.mutedForeground }]}>{option === 'Demo card' ? 'No card details or payment collected' : 'Arrange payment directly after service'}</Text>
-                      </View>
-                      <Feather name={payment === option ? 'check-circle' : 'circle'} size={19} color={payment === option ? colors.primary : colors.border} />
-                    </Pressable>
-                  ))}
-                </View>
-              ) : null}
-
-              <Pressable accessibilityRole="button" onPress={() => setSection(section === 'promo' ? null : 'promo')} style={[styles.optionRow, { borderBottomColor: colors.border }]}>
-                <View style={[styles.rowIcon, { backgroundColor: colors.categoryPeach }]}><Feather name="tag" size={17} color={colors.primary} /></View>
-                <Text style={[styles.rowLabel, { color: colors.foreground }]}>Promo Code</Text>
-                <Text style={[styles.rowValue, { color: promo ? colors.primary : colors.mutedForeground }]}>{promo ?? 'Pick discount'}</Text>
-                <Feather name="chevron-right" size={17} color={colors.mutedForeground} />
-              </Pressable>
-              {section === 'promo' ? (
-                <View style={styles.optionContent}>
-                  <Text style={[styles.optionLabel, { color: colors.mutedForeground }]}>PREVIEW DISCOUNTS</Text>
-                  <View style={styles.timeChoices}>
-                    <Choice label="No discount" selected={!promo} onPress={() => { setPromo(null); setSection(null); }} />
-                    <Choice label="GIGA10 · 10% off" selected={promo === 'GIGA10'} onPress={() => { setPromo('GIGA10'); setSection(null); }} />
-                  </View>
-                </View>
-              ) : null}
+              </View>
 
               {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.destructive }]}>{error}</Text> : null}
             </ScrollView>
             <View style={[styles.sheetFooter, { borderTopColor: colors.border }]}>
-              {discount > 0 ? <View style={styles.costLine}><Text style={[styles.costLabel, { color: colors.primary }]}>GIGA10 demo discount</Text><Text style={[styles.costValue, { color: colors.primary }]}>−{formatCheckoutPrice(discount)}</Text></View> : null}
               <View style={[styles.costLine, styles.totalLine]}>
                 <Text style={[styles.totalLabel, { color: colors.foreground }]}>Total cost</Text>
                 <Text style={[styles.totalValue, { color: colors.foreground }]}>{formatCheckoutPrice(total)}</Text>
               </View>
-              <Text style={[styles.disclaimer, { color: colors.mutedForeground }]}>Demo checkout only. No card charged or provider contacted. Prices and availability are sample values.</Text>
+              <Text style={[styles.disclaimer, { color: colors.mutedForeground }]}>You pay the provider directly after the service. The provider confirms your request before it is scheduled.</Text>
               <ActionButton label={submitting ? 'Saving request…' : 'Place service'} disabled={!date || !time || submitting} onPress={() => { void placeRequest(); }} />
             </View>
           </View>
@@ -344,7 +287,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
               </View>
             </View>
             <Text style={[styles.resultTitle, { color: colors.foreground }]}>Your request{'\n'}has been placed</Text>
-            <Text style={[styles.resultMessage, { color: colors.mutedForeground }]}>Please check Requests for confirmation. It stays under Pending until the provider accepts it. No payment was taken.</Text>
+            <Text style={[styles.resultMessage, { color: colors.mutedForeground }]}>Please check Requests for confirmation. It stays under Pending until the provider accepts it. You pay the provider after the service.</Text>
             <View style={[styles.resultSummary, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <Feather name="calendar" size={17} color={colors.primary} />
               <Text style={[styles.resultSummaryText, { color: colors.foreground }]}>{service.title}{request.serviceArea ? ` · ${request.serviceArea}` : ''}{'\n'}{resultDate} at {request.checkout?.timeSlot ?? time}{'\n'}{formatCheckoutPrice(request.checkout?.total ?? total)} · {request.checkout?.paymentMethod ?? payment}</Text>
@@ -363,12 +306,12 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
             <Text style={[styles.resultTitle, { color: colors.foreground }]}>{mode === 'cancelConfirm' ? 'Cancel this request?' : 'Remove this request?'}</Text>
             <Text style={[styles.resultMessage, { color: colors.mutedForeground }]}>
               {mode === 'cancelConfirm'
-                ? 'Your demo schedule and total will stay in Requests, marked as cancelled.'
-                : 'This will permanently remove the demo request from this device. It cannot be undone.'}
+                ? 'Your schedule and total will stay in Requests, marked as cancelled.'
+                : 'This will permanently remove the request from this device. It cannot be undone.'}
             </Text>
             {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.destructive, marginTop: 12 }]}>{error}</Text> : null}
             <ActionButton
-              label={submitting ? 'Updating…' : mode === 'cancelConfirm' ? 'Cancel demo request' : 'Remove request'}
+              label={submitting ? 'Updating…' : mode === 'cancelConfirm' ? 'Cancel request' : 'Remove request'}
               disabled={submitting}
               onPress={() => { void confirmChange(); }}
               style={[styles.cancelAction, { backgroundColor: colors.destructive, borderColor: colors.destructive }]}
@@ -382,7 +325,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
             <View style={styles.cancelClose}><IconButton icon="x" accessibilityLabel="Close cancellation" onPress={onBackHome} /></View>
             <View style={[styles.cancelIcon, { backgroundColor: colors.categoryPink }]}><Feather name="x" size={34} color={colors.destructive} /></View>
             <Text style={[styles.resultTitle, { color: colors.destructive }]}>Request cancelled</Text>
-            <Text style={[styles.resultMessage, { color: colors.mutedForeground }]}>This demo request has been cancelled on your device. No provider was contacted or charged.</Text>
+            <Text style={[styles.resultMessage, { color: colors.mutedForeground }]}>Your request has been cancelled.</Text>
             <ActionButton label="Back to Home" onPress={onBackHome} style={styles.cancelAction} />
           </View>
         </View>

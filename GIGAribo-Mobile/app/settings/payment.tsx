@@ -8,14 +8,13 @@ type Method = {
   title: string;
   hint: string;
   icon: React.ComponentProps<typeof Feather>['name'];
-  badge: 'Available' | 'Preview' | 'Coming soon';
+  badge: 'Available' | 'Coming soon';
 };
 
 const methods: Method[] = [
   { title: 'Pay after service', hint: 'Arrange payment directly with the provider once the job is done.', icon: 'clock', badge: 'Available' },
-  { title: 'Demo card', hint: 'Try the checkout flow. No card details are collected or charged.', icon: 'credit-card', badge: 'Preview' },
-  { title: 'GCash / Maya', hint: 'E-wallet payments will be added when the service goes live.', icon: 'smartphone', badge: 'Coming soon' },
-  { title: 'Credit or debit card', hint: 'Secure card payments will be added when the service goes live.', icon: 'lock', badge: 'Coming soon' },
+  { title: 'GCash / Maya', hint: 'E-wallet payments are coming soon.', icon: 'smartphone', badge: 'Coming soon' },
+  { title: 'Credit or debit card', hint: 'Secure card payments are coming soon.', icon: 'lock', badge: 'Coming soon' },
 ];
 
 export default function PaymentMethodsScreen() {
@@ -51,7 +50,7 @@ export default function PaymentMethodsScreen() {
       <View style={[styles.note, { backgroundColor: colors.accent }]}>
         <Feather name="info" size={16} color={colors.primary} />
         <Text style={[styles.noteText, { color: colors.foreground }]}>
-          This is a preview. No payment details are stored and nothing is charged.
+          GIGAribo does not collect or store payment details. You pay the provider directly after the service.
         </Text>
       </View>
     </SettingsPage>

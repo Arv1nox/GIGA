@@ -268,59 +268,20 @@ const scenes: Record<string, React.ComponentType> = {
 };
 
 /**
- * Real photos for services. A service with no entry here falls back to its
- * illustration.
- * To add one: save the image in assets/images/services/ and add a line below.
+ * Photos for services, keyed by service id. Services providers add use their own uploaded photo,
+ * so this starts empty. A service with no entry here falls back to its illustration.
  */
-export const servicePhotos: Record<string, ImageSourcePropType> = {
-  roofing: require('@/assets/images/services/roofing.jpg'),
-  'pipe-repair': require('@/assets/images/services/pipe-repair.jpg'),
-  'house-cleaning': require('@/assets/images/services/house-cleaning.jpg'),
-  'bathroom-cleaning': require('@/assets/images/services/bathroom-cleaning.jpg'),
-  'deep-clean': require('@/assets/images/services/deep-clean.jpg'),
-  landscaping: require('@/assets/images/services/landscaping.jpg'),
-  electrical: require('@/assets/images/services/electrical.jpg'),
-  'doctor-consult': require('@/assets/images/services/doctor-visit.jpg'),
-  'health-checkup': require('@/assets/images/services/health-checkup.jpg'),
-  'party-catering': require('@/assets/images/services/catering.jpg'),
-  'snack-trays': require('@/assets/images/services/snack-trays.jpg'),
-};
+export const servicePhotos: Record<string, ImageSourcePropType> = {};
 
-/**
- * Extra photos for the swipeable gallery on a service's page (the cover photo above is always the first slide).
- * The dots under the picture appear automatically once a service has more than one photo.
- * To add some: save the images in assets/images/services/ and add a line below, for example:
- *   roofing: [require('@/assets/images/services/roofing-2.jpg'), require('@/assets/images/services/roofing-3.jpg')],
- */
-export const serviceGallery: Record<string, ImageSourcePropType[]> = {
-  roofing: [
-    require('@/assets/images/services/roofing-2.jpg'),
-    require('@/assets/images/services/roofing-3.jpg'),
-  ],
-  'pipe-repair': [
-    require('@/assets/images/services/pipe-repair-2.jpg'),
-    require('@/assets/images/services/pipe-repair-3.jpg'),
-  ],
-  'house-cleaning': [
-    require('@/assets/images/services/house-cleaning-2.jpg'),
-    require('@/assets/images/services/house-cleaning-3.jpg'),
-  ],
-  'bathroom-cleaning': [
-    require('@/assets/images/services/bathroom-cleaning-2.jpg'),
-    require('@/assets/images/services/bathroom-cleaning-3.jpg'),
-  ],
-  'deep-clean': [
-    require('@/assets/images/services/deep-clean-2.jpg'),
-    require('@/assets/images/services/deep-clean-3.jpg'),
-  ],
-};
+/** Extra photos for a swipeable gallery, keyed by service id. Empty: providers upload their own photo. */
+export const serviceGallery: Record<string, ImageSourcePropType[]> = {};
 
 /** Photos for the category tiles on the home page. Categories not listed here show their icon. */
 export const categoryPhotos: Record<string, ImageSourcePropType> = {
-  carpentry: servicePhotos.roofing,
-  plumbing: servicePhotos['pipe-repair'],
-  cleaning: servicePhotos['house-cleaning'],
-  landscaping: servicePhotos.landscaping,
+  carpentry: require('@/assets/images/services/roofing.jpg'),
+  plumbing: require('@/assets/images/services/pipe-repair.jpg'),
+  cleaning: require('@/assets/images/services/house-cleaning.jpg'),
+  landscaping: require('@/assets/images/services/landscaping.jpg'),
   health: require('@/assets/images/services/doctor-visit.jpg'),
   catering: require('@/assets/images/services/catering.jpg'),
 };

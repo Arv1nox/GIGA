@@ -32,8 +32,6 @@ function RootLayoutNav() {
     <Stack screenOptions={{ headerShown: false, headerBackTitle: 'Back', contentStyle: { backgroundColor: colors.background } }}>
       <Stack.Screen name="index" options={{ animation: 'fade', contentStyle: { backgroundColor: '#020B1F' } }} />
       <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
-      <Stack.Screen name="signin" />
-      <Stack.Screen name="verify" />
       <Stack.Screen name="register" />
       <Stack.Screen name="login" />
       <Stack.Screen name="register-provider" />
@@ -60,7 +58,6 @@ export default function RootLayout() {
     let active = true;
     const images = [
       require('@/assets/images/cleaning-banner.jpg'),
-      require('@/assets/images/repair-service.jpg'),
     ];
     const imageUris = images
       .map((image) => {

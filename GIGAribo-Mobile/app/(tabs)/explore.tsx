@@ -6,14 +6,14 @@ import { useColors } from '@/hooks/useColors';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { categories } from '@/constants/marketplace';
 
-import { CategoryTile, EmptyState, IconButton, Page, SearchField, ServiceCard, ServiceRow, SectionHeading, uiStyles } from '@/components/MarketplaceUI';
+import { CategoryTile, EmptyState, IconButton, Page, SearchField, ServiceCard, SectionHeading, uiStyles } from '@/components/MarketplaceUI';
 
 export default function ExploreScreen() {
   const colors = useColors();
   const params = useLocalSearchParams<{ category?: string }>();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(params.category ?? '');
-  const { favorites, toggleFavorite, location, allServices, customServices, refreshServices } = useMarketplace();
+  const { favorites, toggleFavorite, location, allServices, refreshServices } = useMarketplace();
 
   // Tabs stay mounted, so follow the category from Shop each time it changes (and clear it when none is passed).
   useEffect(() => {
@@ -31,14 +31,6 @@ export default function ExploreScreen() {
     const matchesQuery = `${service.title} ${service.subtitle} ${service.provider}`.toLowerCase().includes(query.toLowerCase());
     return matchesQuery && (!selected || service.category === selected);
   }), [allServices, query, selected]);
-
-  // Services providers added in the app, newest first (paused ones are hidden). Shown on top so they are easy to find.
-  const newFromProviders = useMemo(() => customServices.filter((service) => {
-    if (service.active === false) return false;
-    // Only show providers in the chosen category (e.g. no Catering while Carpentry is selected).
-    if (selected && service.category !== selected) return false;
-    return `${service.title} ${service.subtitle} ${service.provider}`.toLowerCase().includes(query.toLowerCase());
-  }), [customServices, query, selected]);
 
   return (
     <Page tabbed>
@@ -64,24 +56,8 @@ export default function ExploreScreen() {
             ))}
           </ScrollView>
         </View>
-        {newFromProviders.length > 0 ? (
-          <View style={styles.newSection}>
-            <SectionHeading title="New from local providers" />
-            <View style={{ gap: 12 }}>
-              {newFromProviders.map((service) => (
-                <ServiceRow
-                  key={service.id}
-                  service={service}
-                  favorite={favorites.includes(service.id)}
-                  onPress={() => router.push({ pathname: '/service/[id]', params: { id: service.id } })}
-                  onToggleFavorite={() => toggleFavorite(service.id)}
-                />
-              ))}
-            </View>
-          </View>
-        ) : null}
         <View style={styles.listHeading}>
-          <SectionHeading title={selected ? `${categories.find((item) => item.id === selected)?.title ?? 'Services'}` : 'Popular services'} />
+          <SectionHeading title={selected ? `${categories.find((item) => item.id === selected)?.title ?? 'Services'}` : 'All services'} />
           <Text style={[styles.resultCount, { color: colors.mutedForeground }]}>{visible.length} services</Text>
         </View>
         {visible.length > 0 ? (
@@ -98,11 +74,13 @@ export default function ExploreScreen() {
             ))}
           </View>
         ) : (
-          <EmptyState icon="search" title="No matching services" message="Try another search or clear the category filter." action="Clear filters" onAction={() => { setQuery(''); setSelected(''); }} />
+          allServices.length === 0
+            ? <EmptyState icon="search" title="No services yet" message="Local providers are joining GIGAribo. Check back soon." />
+            : <EmptyState icon="search" title="No matching services" message="Try another search or clear the category filter." action="Clear filters" onAction={() => { setQuery(''); setSelected(''); }} />
         )}
         <View style={[styles.hint, { backgroundColor: colors.accent }]}>
           <Feather name="map-pin" size={14} color={colors.primary} />
-          <Text style={[styles.hintText, { color: colors.foreground }]}>Sample listings around {location}</Text>
+          <Text style={[styles.hintText, { color: colors.foreground }]}>Services around {location}</Text>
         </View>
       </ScrollView>
     </Page>

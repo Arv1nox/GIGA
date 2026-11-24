@@ -67,7 +67,7 @@ function rowToBooking(row: BookingRow): Booking {
 }
 
 /** What the customer's phone sends when they place a request. */
-export type NewBooking = Omit<Booking, 'customerId' | 'status' | 'seen' | 'createdAt'>;
+export type NewBooking = Omit<Booking, 'customerId' | 'status' | 'seen' | 'createdAt' | 'promoCode'>;
 
 export async function insertRemoteBooking(booking: NewBooking) {
   const { error } = await supabase.from('bookings').insert({
@@ -82,7 +82,7 @@ export async function insertRemoteBooking(booking: NewBooking) {
     scheduled_date: booking.scheduledDate,
     time_slot: booking.timeSlot,
     payment_method: booking.paymentMethod,
-    promo_code: booking.promoCode,
+    promo_code: null, // promo codes are not used any more; the column stays for older bookings
     total: booking.total,
   });
   // The database allows one active booking per provider, date and time (see supabase/reservations.sql).

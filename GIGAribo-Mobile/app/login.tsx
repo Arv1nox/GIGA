@@ -62,9 +62,6 @@ export default function LoginScreen() {
         <Text style={[styles.copy, { color: colors.mutedForeground }]}>Sign in to pick up where you left off.</Text>
         <FormField label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" returnKeyType="next" onSubmitEditing={() => passwordRef.current?.focus()} submitBehavior="submit" />
         <FormField label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry inputRef={passwordRef} returnKeyType="go" onSubmitEditing={signIn} />
-        <Pressable onPress={() => Alert.alert('Password reset', 'Password recovery is not connected yet.')} style={styles.forgot}>
-          <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12 }}>Forgot password?</Text>
-        </Pressable>
         <ActionButton label={loading ? 'Signing in...' : 'Sign in'} onPress={signIn} disabled={loading} />
         <View style={styles.bottom}>
           <View style={styles.signup}>

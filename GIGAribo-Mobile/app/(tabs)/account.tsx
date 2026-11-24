@@ -12,7 +12,6 @@ const menu: { label: string; icon: React.ComponentProps<typeof Feather>['name'];
   { label: 'My details', icon: 'user', route: '/settings/details' },
   { label: 'Address', icon: 'map-pin', route: '/location' },
   { label: 'Payment methods', icon: 'credit-card', route: '/settings/payment' },
-  { label: 'Promo code', icon: 'tag', route: '/settings/promo' },
   { label: 'Help', icon: 'help-circle', route: '/settings/help' },
   { label: 'About', icon: 'info', route: '/settings/about' },
 ];
@@ -124,7 +123,7 @@ export default function AccountScreen() {
             <ActionButton label="Create account" secondary onPress={() => router.push('/register')} />
           </View>
         )}
-        <Text style={[styles.version, { color: colors.mutedForeground }]}>GIGAribo · Local preview</Text>
+        <Text style={[styles.version, { color: colors.mutedForeground }]}>GIGAribo</Text>
       </ScrollView>
       <Modal
         visible={signOutVisible}

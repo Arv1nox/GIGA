@@ -14,13 +14,13 @@ type View_ = 'pending' | 'active' | 'history';
 
 /** Accepted by the provider and waiting for the service to be done. */
 function isActiveRequest(request: ServiceRequest) {
-  return request.status === 'Placed (demo)' && request.providerStatus === 'confirmed';
+  return request.status === 'Placed' && request.providerStatus === 'confirmed';
 }
 
 /** A request is "past" once it was cancelled, or the provider completed or declined it. */
 function isPastRequest(request: ServiceRequest) {
-  if (request.status === 'Cancelled (demo)') return true;
-  return request.status === 'Placed (demo)' && ['completed', 'declined', 'cancelled'].includes(request.providerStatus ?? '');
+  if (request.status === 'Cancelled') return true;
+  return request.status === 'Placed' && ['completed', 'declined', 'cancelled'].includes(request.providerStatus ?? '');
 }
 
 export default function RequestsScreen() {
@@ -147,7 +147,7 @@ export default function RequestsScreen() {
             <EmptyState
               icon="clipboard"
               title={requests.length === 0 ? 'No requests yet' : 'No pending requests'}
-              message={requests.length === 0 ? 'Add a service, then check out here to schedule a demo request.' : 'Accepted requests are in Active and finished ones are in History.'}
+              message={requests.length === 0 ? 'Add a service, then check out here to schedule your request.' : 'Accepted requests are in Active and finished ones are in History.'}
               action="Explore services"
               onAction={() => router.push('/(tabs)/explore')}
             />
@@ -167,7 +167,7 @@ export default function RequestsScreen() {
               const service = getService(request.serviceId);
               if (!service) return null;
               const a = request.providerStatus;
-              const info = request.status === 'Cancelled (demo)' || a === 'cancelled'
+              const info = request.status === 'Cancelled' || a === 'cancelled'
                 ? { label: 'Cancelled', color: colors.destructive }
                 : a === 'declined' ? { label: 'Declined by provider', color: colors.destructive } : { label: 'Completed', color: '#2E9E6B' };
               const when = request.checkout
@@ -224,8 +224,8 @@ export default function RequestsScreen() {
               const service = getService(request.serviceId);
               if (!service) return null;
               // Once the provider answers, show their answer instead of the plain "Placed" status.
-              const answer = request.status === 'Placed (demo)' ? request.providerStatus : undefined;
-              const statusColor = request.status === 'Cancelled (demo)' || answer === 'declined'
+              const answer = request.status === 'Placed' ? request.providerStatus : undefined;
+              const statusColor = request.status === 'Cancelled' || answer === 'declined'
                 ? colors.destructive
                 : answer === 'confirmed' || answer === 'completed' ? '#2E9E6B' : colors.primary;
               const statusLabel = answer === 'confirmed'
@@ -246,7 +246,7 @@ export default function RequestsScreen() {
                         <Text numberOfLines={1} style={[styles.serviceName, { color: colors.foreground }]}>{service.title}</Text>
                         <Text style={[styles.provider, { color: colors.mutedForeground }]}>{service.provider}</Text>
                       </View>
-                      {request.status !== 'Placed (demo)' ? <IconButton icon="x" accessibilityLabel="Remove request" onPress={() => confirmRemove(request)} /> : null}
+                      {request.status !== 'Placed' ? <IconButton icon="x" accessibilityLabel="Remove request" onPress={() => confirmRemove(request)} /> : null}
                     </View>
                     <View style={styles.statusLine}>
                       <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
@@ -259,7 +259,7 @@ export default function RequestsScreen() {
                         <Text numberOfLines={1} style={[styles.scheduleText, { color: colors.mutedForeground }]}>{request.serviceArea}</Text>
                       </View>
                     ) : null}
-                    {request.status === 'Placed (demo)' && service.ownerId ? (
+                    {request.status === 'Placed' && service.ownerId ? (
                       <View style={styles.scheduled}>
                         <Feather name={request.providerNotified ? 'send' : 'smartphone'} size={13} color={request.providerNotified ? colors.primary : colors.mutedForeground} />
                         <Text style={[styles.scheduleText, { color: request.providerNotified ? colors.primary : colors.mutedForeground }]}>
@@ -280,16 +280,16 @@ export default function RequestsScreen() {
                         </Text>
                       </View>
                     ) : null}
-                    <Text style={[styles.price, { color: colors.foreground }]}>{formatPrice(request.checkout?.total ?? service.price)} <Text style={{ color: colors.mutedForeground, fontWeight: '500' }}>{request.checkout ? 'demo total' : 'starting price'}</Text></Text>
+                    <Text style={[styles.price, { color: colors.foreground }]}>{formatPrice(request.checkout?.total ?? service.price)} <Text style={{ color: colors.mutedForeground, fontWeight: '500' }}>{request.checkout ? 'total' : 'starting price'}</Text></Text>
                     {request.status === 'Pending checkout' ? (
                       session ? (
                         <ActionButton label="Checkout" icon="arrow-right" onPress={() => { setActiveId(request.id); setMode('checkout'); }} />
                       ) : (
                         <ActionButton label="Sign in to check out" icon="log-in" disabled={authLoading} onPress={goToLogin} />
                       )
-                    ) : request.status === 'Placed (demo)' && answer !== 'declined' && answer !== 'completed' ? (
+                    ) : request.status === 'Placed' && answer !== 'declined' && answer !== 'completed' ? (
                       <Pressable accessibilityRole="button" onPress={() => confirmCancel(request)} style={styles.cancelLink}>
-                        <Text style={[styles.cancelText, { color: colors.destructive }]}>Cancel demo request</Text>
+                        <Text style={[styles.cancelText, { color: colors.destructive }]}>Cancel request</Text>
                       </Pressable>
                     ) : null}
                   </View>

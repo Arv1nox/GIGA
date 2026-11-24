@@ -107,8 +107,6 @@ export default function ProviderProfileScreen() {
             ))}
           </View>
         </View>
-
-        <Text style={[styles.note, { color: colors.mutedForeground }]}>Sample provider profile for this preview.</Text>
       </ScrollView>
     </Page>
   );

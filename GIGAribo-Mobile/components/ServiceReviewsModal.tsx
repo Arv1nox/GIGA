@@ -11,7 +11,7 @@ type Props = {
   serviceTitle: string;
   rating: number;
   reviews: number;
-  /** False for built-in sample listings, which have no customer reviews. */
+  /** False when the listing cannot have customer reviews. */
   hasReviews: boolean;
   onClose: () => void;
 };
@@ -64,7 +64,7 @@ export function ServiceReviewsModal({ serviceId, serviceTitle, rating, reviews, 
           </View>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
             {!hasReviews ? (
-              <Text style={[styles.empty, { color: colors.mutedForeground }]}>This is a sample listing, so its rating is for preview only. Reviews appear on services added by local providers.</Text>
+              <Text style={[styles.empty, { color: colors.mutedForeground }]}>Reviews are not available for this listing.</Text>
             ) : failed ? (
               <Text style={[styles.empty, { color: colors.mutedForeground }]}>Could not load reviews. Check your connection and try again.</Text>
             ) : list === null ? (

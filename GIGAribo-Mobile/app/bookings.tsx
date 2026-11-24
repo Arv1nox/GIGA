@@ -192,7 +192,7 @@ export default function BookingsScreen() {
                     <View style={styles.row}>
                       <Feather name="credit-card" size={13} color={colors.mutedForeground} />
                       <Text style={[styles.rowText, { color: colors.foreground }]}>
-                        {formatPrice(booking.total)} · {booking.paymentMethod}{booking.promoCode ? ` · ${booking.promoCode}` : ''}
+                        {formatPrice(booking.total)} · {booking.paymentMethod}
                       </Text>
                     </View>
                   </View>

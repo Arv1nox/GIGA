@@ -3,7 +3,7 @@ import { Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, Vie
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
-import { categories, formatPrice, getService, services } from '@/constants/marketplace';
+import { categories } from '@/constants/marketplace';
 import { ActionButton } from '@/components/MarketplaceUI';
 
 const SEEN_KEY = 'gigaribo-tour-seen-v1';
@@ -38,8 +38,8 @@ const STEPS: Step[] = [
   {
     icon: 'calendar',
     title: 'Pick a date and check out',
-    body: 'In the Requests tab, choose a date and time and review your total.',
-    hint: 'Try it: pick a time and apply GIGA10.',
+    body: 'In the Requests tab, choose a date and time, then place your request. You pay the provider after the service.',
+    hint: 'Try it: pick a date and a time.',
     demo: 'checkout',
   },
   {
@@ -104,7 +104,8 @@ export function GetStartedCard({ onPress }: { onPress: () => void }) {
 
 /* ---------- Interactive examples (nothing here changes real data) ---------- */
 
-const demoService = getService('house-cleaning') ?? services[0];
+// A made-up example just for the tutorial. It is not a real listing and never touches real data.
+const demoService = { title: 'Example service', subtitle: 'Offered by a local provider', provider: 'Local provider' };
 
 function Chip({ label, selected, onPress, icon }: { label: string; selected?: boolean; onPress: () => void; icon?: React.ComponentProps<typeof Feather>['name'] }) {
   const colors = useColors();
@@ -138,7 +139,7 @@ function MiniCard({ onPress, right, children }: { onPress?: () => void; right?: 
           <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '800' }}>{demoService.title}</Text>
           <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 2 }}>{demoService.subtitle}</Text>
         </View>
-        {right ?? <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '800' }}>{formatPrice(demoService.price)}</Text>}
+        {right ?? <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '700' }}>Price shown</Text>}
       </View>
       {children}
     </Wrapper>
@@ -162,7 +163,7 @@ function BrowseDemo() {
       </View>
       <Text style={{ color: chosen ? colors.primary : colors.mutedForeground, fontSize: 12, fontWeight: '700', textAlign: 'center' }}>
         {chosen
-          ? `Showing ${chosen.title} services near Naga City`
+          ? `Showing ${chosen.title} services near you`
           : 'Results appear here'}
       </Text>
     </View>
@@ -177,18 +178,12 @@ function DetailsDemo() {
       {open ? (
         <View style={[styles.detailBox, { borderTopColor: colors.border }]}>
           <View style={styles.detailRow}>
-            <Feather name="star" size={13} color="#F3A64C" />
-            <Text style={[styles.detailText, { color: colors.foreground }]}>
-              {demoService.rating.toFixed(1)} ({demoService.reviews} reviews)
-            </Text>
-          </View>
-          <View style={styles.detailRow}>
             <Feather name="user" size={13} color={colors.primary} />
             <Text style={[styles.detailText, { color: colors.foreground }]}>{demoService.provider}</Text>
           </View>
           <View style={styles.detailRow}>
             <Feather name="map-pin" size={13} color={colors.primary} />
-            <Text style={[styles.detailText, { color: colors.foreground }]}>Available near Naga City</Text>
+            <Text style={[styles.detailText, { color: colors.foreground }]}>Available near you</Text>
           </View>
         </View>
       ) : (
@@ -234,8 +229,6 @@ function CheckoutDemo() {
   const slots = ['8:00 AM', '10:00 AM', '1:00 PM', '3:00 PM'];
   const [date, setDate] = useState(0);
   const [slot, setSlot] = useState<number | null>(null);
-  const [promo, setPromo] = useState(false);
-  const total = promo ? Math.round(demoService.price * 0.9) : demoService.price;
   return (
     <View style={{ gap: 9 }}>
       <View style={styles.chipRow}>
@@ -248,16 +241,8 @@ function CheckoutDemo() {
           <Chip key={label} label={label} selected={slot === i} onPress={() => setSlot(i)} />
         ))}
       </View>
-      <View style={[styles.totalRow, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Chip label="GIGA10" icon="tag" selected={promo} onPress={() => setPromo((v) => !v)} />
-        <View style={{ flex: 1 }} />
-        {promo ? (
-          <Text style={{ color: colors.mutedForeground, fontSize: 12, textDecorationLine: 'line-through' }}>{formatPrice(demoService.price)}</Text>
-        ) : null}
-        <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: '800' }}>{formatPrice(total)}</Text>
-      </View>
       <Text style={{ color: colors.mutedForeground, fontSize: 11, textAlign: 'center' }}>
-        {slot === null ? 'Choose a time slot' : `Booked preview: ${dates[date]}, ${slots[slot]}`}
+        {slot === null ? 'Choose a time' : `Your request: ${dates[date]}, ${slots[slot]}`}
       </Text>
     </View>
   );

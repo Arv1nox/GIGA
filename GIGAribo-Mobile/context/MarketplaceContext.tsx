@@ -64,7 +64,7 @@ export type ProviderOwner = {
 
 type MarketplaceContextValue = MarketplaceState & {
   hydrated: boolean;
-  /** Built-in sample services plus services providers added. */
+  /** Services that providers added (paused ones are hidden). */
   allServices: Service[];
   /** `synced` is false when the service could only be saved on this device (database not set up or offline). */
   addCustomService: (input: NewServiceInput, owner: ProviderOwner) => Promise<{ service: Service; synced: boolean }>;
@@ -102,6 +102,7 @@ type MarketplaceContextValue = MarketplaceState & {
   signOut: () => Promise<void>;
 };
 
+// Kept as-is so people's saved requests and favourites survive the update.
 const STORAGE_KEY = 'gigaribo-prototype-v1';
 const emptyProfile: Profile = { name: 'Guest', email: '', phone: '' };
 const initialState: MarketplaceState = {
@@ -137,15 +138,18 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         if (!active || !raw) return;
         const saved = JSON.parse(raw) as Partial<MarketplaceState>;
         const requests = Array.isArray(saved.requests)
-          ? saved.requests.map((request) => ({
-              ...request,
-              // Older locally saved "Request sent" records were never delivered.
-              status: request.status === 'Placed (demo)' && request.checkout
-                ? 'Placed (demo)' as const
-                : request.status === 'Cancelled (demo)'
-                  ? 'Cancelled (demo)' as const
-                  : 'Pending checkout' as const,
-            }))
+          ? saved.requests.map((request) => {
+              // Older saved requests used "(demo)" in their status; keep them under the new names.
+              const old = String(request.status);
+              return {
+                ...request,
+                status: (old === 'Placed' || old === 'Placed (demo)') && request.checkout
+                  ? 'Placed' as const
+                  : old === 'Cancelled' || old === 'Cancelled (demo)'
+                    ? 'Cancelled' as const
+                    : 'Pending checkout' as const,
+              };
+            })
           : [];
         setState({
           ...initialState,
@@ -533,13 +537,12 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       latest.setHours(23, 59, 59, 999);
       if (Number.isNaN(selected.getTime()) || selected <= today || selected > latest ||
           !getServiceSlots(service).includes(details.timeSlot) ||
-          !['Pay after service', 'Demo card'].includes(details.paymentMethod) ||
-          (details.promoCode !== null && details.promoCode !== 'GIGA10')) {
-        throw new Error('Choose a valid date, time, and payment preview.');
+          details.paymentMethod !== 'Pay after service') {
+        throw new Error('Choose a valid date and time.');
       }
-      const total = details.promoCode === 'GIGA10' ? Math.round(service.price * 0.9) : service.price;
+      const total = service.price;
       // A date and time that someone already booked is reserved for them (until the provider declines or cancels it).
-      const slotTaken = state.requests.some((item) => item.id !== requestId && item.serviceId === service.id && item.status === 'Placed (demo)' &&
+      const slotTaken = state.requests.some((item) => item.id !== requestId && item.serviceId === service.id && item.status === 'Placed' &&
         item.checkout?.scheduledDate === details.scheduledDate && item.checkout?.timeSlot === details.timeSlot &&
         item.providerStatus !== 'declined' && item.providerStatus !== 'cancelled');
       if (slotTaken) throw new Error('That time is already reserved. Please pick another time.');
@@ -561,7 +564,6 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
             scheduledDate: details.scheduledDate,
             timeSlot: details.timeSlot,
             paymentMethod: details.paymentMethod,
-            promoCode: details.promoCode,
             total,
           });
           providerNotified = true;
@@ -573,7 +575,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       const next: MarketplaceState = {
         ...state,
         requests: state.requests.map((item) => item.id === requestId
-          ? { ...item, status: 'Placed (demo)', checkout: { ...details, total }, providerNotified, providerStatus: providerNotified ? 'new' as const : undefined }
+          ? { ...item, status: 'Placed', checkout: { ...details, total }, providerNotified, providerStatus: providerNotified ? 'new' as const : undefined }
           : item),
       };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -581,8 +583,8 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     },
     cancelRequest: async (requestId) => {
       const request = state.requests.find((item) => item.id === requestId);
-      if (!request || request.status !== 'Placed (demo)') {
-        throw new Error('Only placed demo requests can be cancelled.');
+      if (!request || request.status !== 'Placed') {
+        throw new Error('Only placed requests can be cancelled.');
       }
       if (request.providerNotified) {
         try {
@@ -593,7 +595,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       }
       const next: MarketplaceState = {
         ...state,
-        requests: state.requests.map((item) => item.id === requestId ? { ...item, status: 'Cancelled (demo)' } : item),
+        requests: state.requests.map((item) => item.id === requestId ? { ...item, status: 'Cancelled' } : item),
       };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       setState(next);

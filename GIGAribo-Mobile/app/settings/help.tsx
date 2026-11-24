@@ -5,13 +5,13 @@ import { useColors } from '@/hooks/useColors';
 import { ActionButton } from '@/components/MarketplaceUI';
 import { SectionCard, SettingsPage } from '@/components/SettingsPage';
 
-// TODO: replace with your real support email address.
-const SUPPORT_EMAIL = 'support@example.com';
+// Set EXPO_PUBLIC_SUPPORT_EMAIL (in .env and in your host's environment) to show the contact button.
+const SUPPORT_EMAIL = process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? '';
 
 const faqs = [
   {
     question: 'How do I request a service?',
-    answer: 'Browse Shop or Explore, open a service, and tap "Add to requests". Then open Requests to pick a date, time and payment option.',
+    answer: 'Browse Shop or Explore, open a service, and tap "Add to requests". Then open Requests to pick a date and time and place your request.',
   },
   {
     question: 'Do I need an account?',
@@ -19,7 +19,7 @@ const faqs = [
   },
   {
     question: 'Will I be charged?',
-    answer: 'Not yet. Checkout in this preview is a demo: no card is charged and no provider is contacted.',
+    answer: 'No payment is taken in the app. You pay the provider directly after the service is done.',
   },
   {
     question: 'How do I change my service area?',
@@ -27,7 +27,7 @@ const faqs = [
   },
   {
     question: 'I forgot my password.',
-    answer: 'Password recovery is not available in the app yet. Use "Contact support" below and we will help you.',
+    answer: 'Password recovery is not available in the app yet. Please contact support and we will help you.',
   },
 ];
 
@@ -71,6 +71,8 @@ export default function HelpScreen() {
         })}
       </SectionCard>
 
+      {SUPPORT_EMAIL ? (
+        <>
       <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>STILL NEED HELP?</Text>
       <SectionCard>
         <Text style={[styles.answer, { color: colors.mutedForeground, marginTop: 0 }]}>
@@ -79,6 +81,8 @@ export default function HelpScreen() {
         {contactNote ? <Text accessibilityRole="alert" style={[styles.note, { color: colors.destructive }]}>{contactNote}</Text> : null}
         <ActionButton label="Contact support" icon="mail" onPress={() => { void contactSupport(); }} />
       </SectionCard>
+        </>
+      ) : null}
     </SettingsPage>
   );
 }
