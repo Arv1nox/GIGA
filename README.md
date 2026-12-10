@@ -1,6 +1,6 @@
 # GIGAribo
 
-GIGAribo is a home-services marketplace app for Naga City. People can browse local services (roofing, plumbing, cleaning, electrical, landscaping and more), save favourites, add services to their requests, and check out with a preferred date, time and payment option.
+GIGAribo is a home-services marketplace app for Naga City. People can browse local services (roofing, plumbing, cleaning, electrical, landscaping and more), save favourites, and chat with a provider to agree the date, time and price.
 
 Website:[(https://gigaribo-3l6b.onrender.com)](https://gigaribo-3l6b.onrender.com)
 
@@ -13,8 +13,8 @@ Built with React Native and Expo (Expo Router), with Supabase for accounts. It r
 - Browse services by category, search and explore
 - Service details with ratings and a starting price
 - Favourites and Requests tabs
-- "Request added" popup after adding a service
-- Checkout with date, time slot, payment option and promo code (demo)
+- "Chat with provider" on every service: the customer says when they would like it done
+- Providers tap "Edit request" in the chat to set the final date, time, area, price and a note; the customer confirms it in the chat
 - Account page with profile details and settings
 - Light and dark mode
 
@@ -58,6 +58,8 @@ Requirements: Node.js and npm.
 
 ## Supabase setup
 
+- Run `GIGAribo-Mobile/supabase/chat-requests.sql` once in the SQL editor. It adds the proposal messages and the `send_booking_proposal` / `confirm_booking_proposal` functions that power Edit request and Confirm request.
+
 - Authentication > Sign In / Providers > Email: turn on the Email provider.
 - Confirm email: turn it off for quick testing, or keep it on and set up custom SMTP (for example Resend with a verified domain) under Authentication > Emails > SMTP Settings. Without custom SMTP, Supabase only sends a few emails per hour and only to your team members.
 - Authentication > URL Configuration: set the Site URL and Redirect URLs to your deployed site.
@@ -82,12 +84,6 @@ GIGAribo-Mobile/
   lib/          Supabase client and web-safe alert helper
   assets/       Images and logos
 ```
-
-## Demo notes
-
-- Services, ratings, reviews and prices are sample content.
-- Requests, favourites, checkout choices and profile details are saved locally on the device or browser.
-- No provider booking or real payment processing is connected. Checkout is a preview.
 
 ## Logo files
 
