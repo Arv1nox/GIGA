@@ -13,6 +13,7 @@ type Status = { kind: 'error' | 'success'; message: string } | null;
 export default function MyDetailsScreen() {
   const colors = useColors();
   const { session, isProvider } = useAuth();
+  const { hydrated } = useMarketplace();
 
   if (!session) {
     return (
@@ -32,17 +33,40 @@ export default function MyDetailsScreen() {
     );
   }
 
+  // Wait until the saved details have loaded, otherwise the form can open blank and then overwrite the saved number.
+  if (!hydrated) {
+    return (
+      <SettingsPage title="My details">
+        <Text style={[styles.copy, { color: colors.mutedForeground }]}>Loading your details...</Text>
+      </SettingsPage>
+    );
+  }
+
   // The form is its own component so its fields start from the signed-in profile.
-  return <DetailsForm email={session.user.email ?? ''} userId={session.user.id} isProvider={isProvider} currentShopName={String(session.user.user_metadata?.business_name ?? '').trim()} />;
+  const meta = (session.user.user_metadata ?? {}) as Record<string, unknown>;
+  return (
+    <DetailsForm
+      email={session.user.email ?? ''}
+      userId={session.user.id}
+      isProvider={isProvider}
+      currentShopName={String(meta.business_name ?? '').trim()}
+      accountName={String(meta.full_name ?? meta.name ?? '').trim()}
+      accountPhone={String(meta.phone ?? meta.phone_number ?? '')}
+    />
+  );
 }
 
-function DetailsForm({ email, userId, isProvider, currentShopName }: { email: string; userId: string; isProvider: boolean; currentShopName: string }) {
+// "+63 9515296337", "09515296337" and "9515296337" all become "9515296337".
+const toLocalNumber = (value: string) => value.replace(/\D/g, '').slice(-10);
+
+function DetailsForm({ email, userId, isProvider, currentShopName, accountName, accountPhone }: { email: string; userId: string; isProvider: boolean; currentShopName: string; accountName: string; accountPhone: string }) {
   const colors = useColors();
   const { profile, updateProfile, refreshServices, refreshBookings } = useMarketplace();
   const [shopName, setShopName] = useState(currentShopName);
 
-  const [name, setName] = useState(profile.name === 'Guest' ? '' : profile.name);
-  const [phone, setPhone] = useState(profile.phone.replace(/^\+63\s?/, ''));
+  // Start from what is saved on this device, and fall back to what is saved on the account (for example after signing in on a new device).
+  const [name, setName] = useState((profile.name === 'Guest' ? '' : profile.name) || accountName);
+  const [phone, setPhone] = useState(toLocalNumber(profile.phone || accountPhone));
   const [savingDetails, setSavingDetails] = useState(false);
   const [detailsStatus, setDetailsStatus] = useState<Status>(null);
 
@@ -53,7 +77,7 @@ function DetailsForm({ email, userId, isProvider, currentShopName }: { email: st
       setDetailsStatus({ kind: 'error', message: 'Enter your name.' });
       return;
     }
-    const digits = phone.replace(/\D/g, '').slice(-10);
+    const digits = toLocalNumber(phone);
     if (phone.trim() && digits.length < 10) {
       setDetailsStatus({ kind: 'error', message: 'Enter a 10-digit Philippine mobile number, or leave it blank.' });
       return;
@@ -68,8 +92,8 @@ function DetailsForm({ email, userId, isProvider, currentShopName }: { email: st
     setSavingDetails(true);
     const { error } = await supabase.auth.updateUser({
       data: isProvider
-        ? { full_name: trimmed, phone_number: formattedPhone, business_name: cleanShop }
-        : { full_name: trimmed, phone_number: formattedPhone },
+        ? { name: trimmed, full_name: trimmed, phone: formattedPhone, phone_number: formattedPhone, business_name: cleanShop }
+        : { name: trimmed, full_name: trimmed, phone: formattedPhone, phone_number: formattedPhone },
     });
     setSavingDetails(false);
     if (error) {
