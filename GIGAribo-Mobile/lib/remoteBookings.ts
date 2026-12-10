@@ -119,11 +119,28 @@ export async function markRemoteBookingsSeen(ids: string[]) {
   if (error) throw error;
 }
 
-/** The signed-in customer's own bookings, as id + the provider's current answer. */
-export async function fetchCustomerBookingStatuses(customerId: string): Promise<{ id: string; status: BookingStatus }[]> {
-  const { data, error } = await supabase.from('bookings').select('id,status').eq('customer_id', customerId);
+/** What the customer's phone keeps in step with the shared booking: the provider's answer plus the agreed date, time, area and price. */
+export type CustomerBookingState = { id: string; status: BookingStatus; scheduledDate: string; timeSlot: string; serviceArea: string; total: number };
+
+/** The signed-in customer's own bookings, with the provider's current answer and the agreed details. */
+export async function fetchCustomerBookingStatuses(customerId: string): Promise<CustomerBookingState[]> {
+  const { data, error } = await supabase.from('bookings').select('id,status,scheduled_date,time_slot,service_area,total').eq('customer_id', customerId);
   if (error) throw error;
-  return (data ?? []) as { id: string; status: BookingStatus }[];
+  return ((data ?? []) as Pick<BookingRow, 'id' | 'status' | 'scheduled_date' | 'time_slot' | 'service_area' | 'total'>[]).map((row) => ({
+    id: row.id,
+    status: row.status,
+    scheduledDate: String(row.scheduled_date).slice(0, 10),
+    timeSlot: row.time_slot,
+    serviceArea: row.service_area,
+    total: Number(row.total),
+  }));
+}
+
+/** One booking, for its chat screen. Both the customer and the provider can read it. Null if it does not exist or is not theirs. */
+export async function fetchBooking(id: string): Promise<Booking | null> {
+  const { data, error } = await supabase.from('bookings').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data ? rowToBooking(data as BookingRow) : null;
 }
 
 /** Calls `onChange` whenever one of this customer's bookings changes (e.g. the provider accepts it). */

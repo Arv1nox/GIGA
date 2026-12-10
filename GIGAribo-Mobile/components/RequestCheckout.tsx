@@ -24,11 +24,11 @@ type Props = {
 
 const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const dayId = (year: number, month: number, day: number) => `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+export const dayId = (year: number, month: number, day: number) => `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 const parseId = (id: string) => ({ year: Number(id.slice(0, 4)), month: Number(id.slice(5, 7)) - 1, day: Number(id.slice(8, 10)) });
 
 /** Month calendar. Only days from `min` to `max` can be picked. */
-function Calendar({ selected, min, max, isFull, onSelect }: { selected: string | null; min: string; max: string; isFull: (id: string) => boolean; onSelect: (id: string) => void }) {
+export function Calendar({ selected, min, max, isFull, onSelect }: { selected: string | null; min: string; max: string; isFull: (id: string) => boolean; onSelect: (id: string) => void }) {
   const colors = useColors();
   const first = parseId(selected ?? min);
   const [shown, setShown] = useState({ year: first.year, month: first.month });

@@ -12,7 +12,7 @@ type Status = { kind: 'error' | 'success'; message: string } | null;
 
 export default function MyDetailsScreen() {
   const colors = useColors();
-  const { session } = useAuth();
+  const { session, isProvider } = useAuth();
 
   if (!session) {
     return (
@@ -33,12 +33,13 @@ export default function MyDetailsScreen() {
   }
 
   // The form is its own component so its fields start from the signed-in profile.
-  return <DetailsForm email={session.user.email ?? ''} />;
+  return <DetailsForm email={session.user.email ?? ''} userId={session.user.id} isProvider={isProvider} currentShopName={String(session.user.user_metadata?.business_name ?? '').trim()} />;
 }
 
-function DetailsForm({ email }: { email: string }) {
+function DetailsForm({ email, userId, isProvider, currentShopName }: { email: string; userId: string; isProvider: boolean; currentShopName: string }) {
   const colors = useColors();
-  const { profile, updateProfile } = useMarketplace();
+  const { profile, updateProfile, refreshServices, refreshBookings } = useMarketplace();
+  const [shopName, setShopName] = useState(currentShopName);
 
   const [name, setName] = useState(profile.name === 'Guest' ? '' : profile.name);
   const [phone, setPhone] = useState(profile.phone.replace(/^\+63\s?/, ''));
@@ -58,10 +59,17 @@ function DetailsForm({ email }: { email: string }) {
       return;
     }
     const formattedPhone = digits ? `+63 ${digits}` : '';
+    const cleanShop = shopName.trim().replace(/\s+/g, ' ');
+    if (isProvider && cleanShop.length < 2) {
+      setDetailsStatus({ kind: 'error', message: 'Enter your shop name.' });
+      return;
+    }
 
     setSavingDetails(true);
     const { error } = await supabase.auth.updateUser({
-      data: { full_name: trimmed, phone_number: formattedPhone },
+      data: isProvider
+        ? { full_name: trimmed, phone_number: formattedPhone, business_name: cleanShop }
+        : { full_name: trimmed, phone_number: formattedPhone },
     });
     setSavingDetails(false);
     if (error) {
@@ -69,6 +77,14 @@ function DetailsForm({ email }: { email: string }) {
       return;
     }
     updateProfile({ ...profile, name: trimmed, phone: formattedPhone });
+    if (isProvider && cleanShop !== currentShopName) {
+      // Customers see the shop name saved on each service and booking, so rename those too.
+      await Promise.all([
+        supabase.from('services').update({ provider: cleanShop }).eq('owner_id', userId),
+        supabase.from('bookings').update({ provider_name: cleanShop }).eq('owner_id', userId),
+      ]).catch(() => undefined);
+      await Promise.all([refreshServices(), refreshBookings()]);
+    }
     // Saved: go back to the Account page.
     router.dismissTo('/(tabs)/account');
   }
@@ -76,6 +92,9 @@ function DetailsForm({ email }: { email: string }) {
   return (
     <SettingsPage title="My details">
       <SectionCard>
+        {isProvider ? (
+          <FormField label="Shop name" value={shopName} onChangeText={setShopName} placeholder="Your shop or business name" autoCapitalize="words" maxLength={60} />
+        ) : null}
         <FormField label="Name" value={name} onChangeText={setName} placeholder="Your name" autoCapitalize="words" />
         <FormField
           label="Mobile number (+63)"

@@ -10,6 +10,7 @@ import {
   DEFAULT_WORK_START,
   getServiceSlots,
   isFlexibleSlot,
+  FLEXIBLE_SLOT,
   type CheckoutDetails,
   type Profile,
   type Service,
@@ -29,6 +30,7 @@ import {
   type Booking,
   type BookingStatus,
 } from '@/lib/remoteBookings';
+import { confirmProposal, fetchPendingProposals, sendMessage } from '@/lib/remoteChat';
 import { fetchMyRatings, fetchRatingStats, insertRemoteRating, type RatingStat } from '@/lib/remoteRatings';
 import { supabase } from '@/lib/supabase';
 
@@ -88,15 +90,21 @@ type MarketplaceContextValue = MarketplaceState & {
   /** Bookings still waiting for the provider to accept or decline. */
   pendingBookingCount: number;
   /** Set when a booking arrives while the app is open, so a popup can announce it. */
-  bookingAlert: { id: string; customerName: string; serviceTitle: string } | null;
+  bookingAlert: { id: string; customerName: string; serviceTitle: string; chat: boolean } | null;
   /** Set when a provider answers one of the customer's bookings, so a popup can announce it. */
-  requestAlert: { id: string; requestId: string; status: 'confirmed' | 'completed' | 'declined'; serviceTitle: string; provider: string } | null;
+  requestAlert: { id: string; requestId: string; status: 'confirmed' | 'completed' | 'declined' | 'proposal'; serviceTitle: string; provider: string } | null;
+  /** Request ids (customer side) where the provider sent a finalized request that waits for the customer to confirm. */
+  awaitingConfirmation: string[];
   refreshBookings: () => Promise<void>;
   markBookingsSeen: () => Promise<void>;
   updateBookingStatus: (bookingId: string, status: BookingStatus) => Promise<void>;
   setLocation: (location: string) => void;
   toggleFavorite: (serviceId: string) => void;
   addRequest: (serviceId: string, serviceArea?: string) => Promise<string>;
+  /** Starts (or reopens) a chat with the provider about a service. The customer's preferred date and time go in as the first message. */
+  startChatRequest: (serviceId: string, serviceArea: string | undefined, firstMessage: string) => Promise<{ requestId: string; reused: boolean; messageSent: boolean }>;
+  /** Customer confirms the finalized request the provider sent in the chat. */
+  confirmChatRequest: (requestId: string, messageId: string) => Promise<void>;
   removeRequest: (requestId: string) => Promise<void>;
   /** Removes several requests at once (used by "Delete all" in History). */
   removeRequests: (requestIds: string[]) => Promise<void>;
@@ -184,6 +192,11 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   const [bookingAlert, setBookingAlert] = useState<MarketplaceContextValue['bookingAlert']>(null);
   const knownBookingIds = useRef<Set<string> | null>(null);
   const [requestAlert, setRequestAlert] = useState<MarketplaceContextValue['requestAlert']>(null);
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState<string[]>([]);
+  // Proposal messages the customer already heard about, and bookings they just confirmed themselves (no "accepted" pop-up for those).
+  const knownProposals = useRef<Set<string>>(new Set());
+  const selfConfirmed = useRef<Set<string>>(new Set());
+  const checkNow = useRef<() => void>(() => {});
   // Always the latest saved data, so background checks compare against what the screen shows.
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -258,7 +271,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           const known = knownBookingIds.current;
           if (known) {
             const fresh = list.find((item) => !known.has(item.id) && item.status === 'new');
-            if (fresh) setBookingAlert({ id: fresh.id, customerName: fresh.customerName, serviceTitle: fresh.serviceTitle });
+            if (fresh) setBookingAlert({ id: fresh.id, customerName: fresh.customerName, serviceTitle: fresh.serviceTitle, chat: isFlexibleSlot(fresh.timeSlot) });
           }
           knownBookingIds.current = new Set(list.map((item) => item.id));
           setBookings(list);
@@ -293,21 +306,36 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         .then((remote) => {
           if (!active) return;
           const current = stateRef.current;
-          const remoteStatus = new Map(remote.map((item) => [item.id, item.status]));
+          const remoteById = new Map(remote.map((item) => [item.id, item]));
           let announce = null as MarketplaceContextValue['requestAlert'];
           let changed = false as boolean;
           const requests = current.requests.map((request) => {
-            const answer = remoteStatus.get(request.id);
-            if (!request.providerNotified || !answer || answer === (request.providerStatus ?? 'new')) return request;
+            const booking = remoteById.get(request.id);
+            if (!request.providerNotified || !booking) return request;
+            let updated = request;
+            // The provider and customer agreed new details in the chat: keep this device's copy in step.
+            const details = request.checkout;
+            if (details && (details.scheduledDate !== booking.scheduledDate || details.timeSlot !== booking.timeSlot || details.total !== booking.total || (booking.serviceArea && request.serviceArea !== booking.serviceArea))) {
+              changed = true;
+              updated = {
+                ...updated,
+                serviceArea: booking.serviceArea || updated.serviceArea,
+                checkout: { ...details, scheduledDate: booking.scheduledDate, timeSlot: booking.timeSlot, total: booking.total },
+              };
+            }
+            const answer = booking.status;
+            if (answer === (request.providerStatus ?? 'new')) return updated;
             changed = true;
             if (answer === 'confirmed' || answer === 'completed' || answer === 'declined') {
               const service = getService(request.serviceId);
+              const mine = answer === 'confirmed' && selfConfirmed.current.has(request.id);
               // Tell them about the most important change: a fresh accept or decline beats a later "completed".
-              if (!announce || answer !== 'completed') {
+              // Confirming a request in the chat is their own action, so it gets no pop-up.
+              if (!mine && (!announce || answer !== 'completed')) {
                 announce = { id: `${request.id}-${answer}`, requestId: request.id, status: answer, serviceTitle: service?.title ?? 'your service', provider: service?.provider ?? 'The provider' };
               }
             }
-            return { ...request, providerStatus: answer };
+            return { ...updated, providerStatus: answer };
           });
           if (!changed) return;
           const next = { ...current, requests };
@@ -317,7 +345,23 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           if (announce) setRequestAlert(announce);
         })
         .catch(() => {});
+      // Finalized requests from providers that wait for this customer's confirmation.
+      const open = stateRef.current.requests.filter((request) => request.status === 'Placed' && request.providerNotified && !['completed', 'declined', 'cancelled'].includes(request.providerStatus ?? '')).map((request) => request.id);
+      fetchPendingProposals(open)
+        .then((pending) => {
+          if (!active) return;
+          setAwaitingConfirmation(Object.keys(pending));
+          for (const [bookingId, messageId] of Object.entries(pending)) {
+            if (knownProposals.current.has(messageId)) continue;
+            knownProposals.current.add(messageId);
+            const request = stateRef.current.requests.find((item) => item.id === bookingId);
+            const service = getService(request?.serviceId);
+            setRequestAlert({ id: `${messageId}-proposal`, requestId: bookingId, status: 'proposal', serviceTitle: service?.title ?? 'your service', provider: service?.provider ?? 'The provider' });
+          }
+        })
+        .catch(() => {});
     };
+    checkNow.current = check;
     check();
     let stopListening = () => {};
     try {
@@ -474,6 +518,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     pendingBookingCount: bookings.filter((item) => item.status === 'new').length,
     bookingAlert,
     requestAlert,
+    awaitingConfirmation,
     refreshBookings: async () => {
       if (!sessionUser) return;
       try {
@@ -504,6 +549,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         throw new Error('Could not update this booking. Check your connection and try again.');
       }
     },
+    setLocation: (location) => save({ ...state, location }),
     toggleFavorite: (serviceId) => {
       const favorites = state.favorites.includes(serviceId)
         ? state.favorites.filter((id) => id !== serviceId)
@@ -523,6 +569,79 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       setState(next);
       return request.id;
+    },
+    startChatRequest: async (serviceId, serviceArea, firstMessage) => {
+      const service = getService(serviceId);
+      if (!service) throw new Error('Service not found.');
+      if (!session || !service.ownerId) throw new Error('This provider cannot be reached in chat yet.');
+      const text = firstMessage.trim();
+      // One open chat per service: pick up where the customer left off instead of starting another.
+      const existing = state.requests.find((item) => item.serviceId === serviceId && item.status === 'Placed' && item.providerNotified &&
+        !['completed', 'declined', 'cancelled'].includes(item.providerStatus ?? ''));
+      if (existing) {
+        let messageSent = false;
+        if (text) {
+          try {
+            await sendMessage(existing.id, text);
+            messageSent = true;
+          } catch {
+            messageSent = false;
+          }
+        }
+        return { requestId: existing.id, reused: true, messageSent };
+      }
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const meta = session.user.user_metadata ?? {};
+      const savedName = state.profile.name && state.profile.name !== 'Guest' ? state.profile.name : '';
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      // No date and time yet: the booking carries a unique "Flexible" placeholder until the customer confirms what the provider finalizes.
+      const details = { scheduledDate: today, timeSlot: `${FLEXIBLE_SLOT} ${id}`, paymentMethod: 'Pay after service' as const };
+      try {
+        await insertRemoteBooking({
+          id,
+          serviceId: service.id,
+          serviceTitle: service.title,
+          providerName: service.provider,
+          ownerId: service.ownerId,
+          customerName: savedName || String(meta.name ?? '').trim() || session.user.email || 'Customer',
+          customerPhone: state.profile.phone || String(meta.phone ?? ''),
+          serviceArea: serviceArea ?? service.area,
+          ...details,
+          total: service.price,
+        });
+      } catch {
+        throw new Error('Could not reach the provider. Check your connection and try again.');
+      }
+      const request: ServiceRequest = {
+        id,
+        serviceId,
+        serviceArea,
+        createdAt: now.toISOString(),
+        status: 'Placed',
+        checkout: { ...details, total: service.price },
+        providerNotified: true,
+        providerStatus: 'new',
+      };
+      const next = { ...state, requests: [request, ...state.requests] };
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      setState(next);
+      let messageSent = false;
+      if (text) {
+        try {
+          await sendMessage(id, text);
+          messageSent = true;
+        } catch {
+          messageSent = false;
+        }
+      }
+      return { requestId: id, reused: false, messageSent };
+    },
+    confirmChatRequest: async (requestId, messageId) => {
+      await confirmProposal(messageId);
+      selfConfirmed.current.add(requestId);
+      setAwaitingConfirmation((previous) => previous.filter((item) => item !== requestId));
+      checkNow.current(); // pull in the agreed date, time and price right away
     },
     removeRequests: async (requestIds) => {
       const ids = new Set(requestIds);
@@ -639,7 +758,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       setState(next);
     },
-  }), [state, ratedCustomServices, myRatings, hydrated, bookings, bookingAlert, requestAlert, sessionUser, session]);
+  }), [state, ratedCustomServices, myRatings, hydrated, bookings, bookingAlert, requestAlert, awaitingConfirmation, sessionUser, session]);
 
   return <MarketplaceContext.Provider value={value}>{children}</MarketplaceContext.Provider>;
 }

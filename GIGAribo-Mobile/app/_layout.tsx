@@ -39,6 +39,7 @@ function RootLayoutNav() {
       <Stack.Screen name="my-services" />
       <Stack.Screen name="add-service" />
       <Stack.Screen name="bookings" />
+      <Stack.Screen name="chat/[id]" />
       <Stack.Screen name="location" options={{ presentation: 'modal' }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="service/[id]" />

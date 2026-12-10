@@ -183,7 +183,7 @@ export default function BookingsScreen() {
                     </View>
                     <View style={styles.row}>
                       <Feather name="calendar" size={13} color={colors.mutedForeground} />
-                      <Text style={[styles.rowText, { color: colors.foreground }]}>{isFlexibleSlot(booking.timeSlot) ? 'Flexible schedule · agree the details with the customer' : `${formatDay(booking.scheduledDate)} · ${booking.timeSlot}`}</Text>
+                      <Text style={[styles.rowText, { color: colors.foreground }]}>{isFlexibleSlot(booking.timeSlot) ? 'Not scheduled yet · set it in the chat' : `${formatDay(booking.scheduledDate)} · ${booking.timeSlot}`}</Text>
                     </View>
                     <View style={styles.row}>
                       <Feather name="map-pin" size={13} color={colors.mutedForeground} />
@@ -209,9 +209,13 @@ export default function BookingsScreen() {
                     </Pressable>
                   ) : null}
 
+                  {booking.status === 'new' || booking.status === 'confirmed' ? (
+                    <ActionButton label={booking.status === 'new' && isFlexibleSlot(booking.timeSlot) ? 'Chat & edit request' : 'Open chat'} icon="message-circle" disabled={busy} onPress={() => router.push({ pathname: '/chat/[id]', params: { id: booking.id } })} />
+                  ) : null}
                   {booking.status === 'new' ? (
                     <View style={styles.actions}>
-                      <ActionButton label="Accept" icon="check" disabled={busy} onPress={() => void answer(booking, 'confirmed')} style={styles.actionBtn} />
+                      {/* A chat request is accepted once the customer confirms the request sent in the chat. */}
+                      {isFlexibleSlot(booking.timeSlot) ? null : <ActionButton label="Accept" icon="check" disabled={busy} onPress={() => void answer(booking, 'confirmed')} style={styles.actionBtn} />}
                       <ActionButton label="Decline" secondary disabled={busy} onPress={() => confirmDecline(booking)} style={styles.actionBtn} />
                     </View>
                   ) : booking.status === 'confirmed' ? (

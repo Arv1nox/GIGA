@@ -4,7 +4,7 @@ import Svg, {
   Circle,
   Defs,
   Ellipse,
-  LinearGradient as SvgGradient,
+  LinearGradient as SvgLinearGradient,
   Line,
   Path,
   Polygon,
@@ -28,6 +28,9 @@ function sparkle(cx: number, cy: number, r: number) {
 function drop(cx: number, cy: number, s = 1) {
   return `M${cx} ${cy - 6 * s} C${cx + 5 * s} ${cy} ${cx + 5 * s} ${cy + 5 * s} ${cx} ${cy + 5 * s} C${cx - 5 * s} ${cy + 5 * s} ${cx - 5 * s} ${cy} ${cx} ${cy - 6 * s} Z`;
 }
+
+// react-native-svg's gradient typing does not list `children`, although it accepts them.
+const SvgGradient = SvgLinearGradient as unknown as React.ComponentType<React.PropsWithChildren<{ id: string; x1: string; y1: string; x2: string; y2: string }>>;
 
 function Gradient({ id, from, to }: { id: string; from: string; to: string }) {
   return (

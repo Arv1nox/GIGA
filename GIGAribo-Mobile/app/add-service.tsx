@@ -251,7 +251,7 @@ export default function AddServiceScreen() {
       const result = editing
         ? await updateCustomService(editing.id, input)
         : await addCustomService(input, { id: session.user.id, businessName, about: String(meta.about ?? '') });
-      const photoNote = image && imageChanged && !/^https?:\/\//.test(('service' in result ? result.service.imageUrl : undefined) ?? '')
+      const photoNote = image && imageChanged && !/^https?:\/\//.test(('service' in result ? (result as { service: { imageUrl?: string } }).service.imageUrl : undefined) ?? '')
         ? ' The photo could not be uploaded, so only you can see it for now.'
         : '';
       const message = (result.synced

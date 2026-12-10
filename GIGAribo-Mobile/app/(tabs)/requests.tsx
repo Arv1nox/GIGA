@@ -34,7 +34,7 @@ export default function RequestsTab() {
 
 function CustomerRequestsScreen() {
   const colors = useColors();
-  const { requests, removeRequest, removeRequests, checkoutRequest, cancelRequest, hydrated, myRatings, rateRequest } = useMarketplace();
+  const { requests, removeRequest, removeRequests, checkoutRequest, cancelRequest, hydrated, myRatings, rateRequest, awaitingConfirmation } = useMarketplace();
   const { session, loading: authLoading } = useAuth();
   const params = useLocalSearchParams<{ tab?: string; checkout?: string; rate?: string; t?: string }>();
   const [view, setView] = useState<View_>(params.tab === 'history' ? 'history' : params.tab === 'active' ? 'active' : 'pending');
@@ -156,7 +156,7 @@ function CustomerRequestsScreen() {
             <EmptyState
               icon="clipboard"
               title={requests.length === 0 ? 'No requests yet' : 'No pending requests'}
-              message={requests.length === 0 ? 'Add a service, then check out here to schedule your request.' : 'Accepted requests are in Active and finished ones are in History.'}
+              message={requests.length === 0 ? 'Open a service and chat with the provider. They will send you the final date, time and price to confirm.' : 'Accepted requests are in Active and finished ones are in History.'}
               action="Explore services"
               onAction={() => router.push('/(tabs)/explore')}
             />
@@ -239,9 +239,12 @@ function CustomerRequestsScreen() {
               const statusColor = request.status === 'Cancelled' || answer === 'declined'
                 ? colors.destructive
                 : answer === 'confirmed' || answer === 'completed' ? '#2E9E6B' : colors.primary;
+              const chatting = request.status === 'Placed' && request.providerNotified === true && isFlexibleSlot(request.checkout?.timeSlot);
+              const needsConfirm = awaitingConfirmation.includes(request.id);
               const statusLabel = answer === 'confirmed'
-                ? 'Accepted by provider'
-                : answer === 'completed' ? 'Completed' : answer === 'declined' ? 'Declined by provider' : request.status;
+                ? 'Confirmed'
+                : answer === 'completed' ? 'Completed' : answer === 'declined' ? 'Declined by provider'
+                  : needsConfirm ? 'Needs your confirmation' : chatting ? 'Chatting with provider' : request.status;
               const date = new Date(request.createdAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
               return (
                 <View
@@ -279,7 +282,9 @@ function CustomerRequestsScreen() {
                             : answer === 'confirmed' ? 'The provider will see you at the scheduled time'
                               : answer === 'completed' ? 'The provider marked this as done'
                                 : answer === 'declined' ? 'Try another provider from Explore'
-                                  : 'Sent to the provider, waiting for their answer'}
+                                  : needsConfirm ? 'The provider sent the final details. Confirm them in Chat'
+                                    : chatting ? 'Agree the date, time and price with the provider in Chat'
+                                      : 'Sent to the provider, waiting for their answer'}
                         </Text>
                       </View>
                     ) : null}
@@ -288,7 +293,7 @@ function CustomerRequestsScreen() {
                         <Feather name="calendar" size={13} color={colors.mutedForeground} />
                         <Text style={[styles.scheduleText, { color: colors.mutedForeground }]}>
                           {isFlexibleSlot(request.checkout.timeSlot)
-                            ? 'Flexible schedule · agree the details in Chat'
+                            ? 'Date and time not set · agree them in Chat'
                             : `${new Date(`${request.checkout.scheduledDate}T12:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })} · ${request.checkout.timeSlot}`}
                         </Text>
                       </View>
@@ -301,9 +306,18 @@ function CustomerRequestsScreen() {
                         <ActionButton label="Sign in to check out" icon="log-in" disabled={authLoading} onPress={goToLogin} />
                       )
                     ) : request.status === 'Placed' && answer !== 'declined' && answer !== 'completed' ? (
-                      <Pressable accessibilityRole="button" onPress={() => confirmCancel(request)} style={styles.cancelLink}>
-                        <Text style={[styles.cancelText, { color: colors.destructive }]}>Cancel request</Text>
-                      </Pressable>
+                      <>
+                        {request.providerNotified ? (
+                          <ActionButton
+                            label={needsConfirm ? 'Review & confirm in chat' : 'Chat with provider'}
+                            icon="message-circle"
+                            onPress={() => router.push({ pathname: '/chat/[id]', params: { id: request.id } })}
+                          />
+                        ) : null}
+                        <Pressable accessibilityRole="button" onPress={() => confirmCancel(request)} style={styles.cancelLink}>
+                          <Text style={[styles.cancelText, { color: colors.destructive }]}>Cancel request</Text>
+                        </Pressable>
+                      </>
                     ) : null}
                   </View>
                 </View>
@@ -314,7 +328,7 @@ function CustomerRequestsScreen() {
         {hydrated && requests.length > 0 ? (
           <View style={[styles.tip, { backgroundColor: colors.accent }]}>
             <Feather name="info" size={16} color={colors.primary} />
-            <Text style={[styles.tipText, { color: colors.foreground }]}>Requests are saved on this device. Bookings for services added by local providers are sent to that provider. No payment is taken.</Text>
+            <Text style={[styles.tipText, { color: colors.foreground }]}>Chats with local providers are kept in step with your requests here. Nothing is booked until you confirm the provider's final details. No payment is taken.</Text>
           </View>
         ) : null}
         {hydrated && requests.length > 0 ? <View style={{ marginTop: 12 }}><ActionButton label="Browse services" secondary onPress={() => router.push('/(tabs)/explore')} /></View> : null}

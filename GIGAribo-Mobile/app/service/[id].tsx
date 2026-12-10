@@ -9,17 +9,18 @@ import { useAuth } from '@/context/AuthContext';
 import { categories, formatPrice, getProvider, getService } from '@/constants/marketplace';
 import { ActionButton, HeartButton, IconButton, Page, ServiceImage, uiStyles } from '@/components/MarketplaceUI';
 import { ServiceReviewsModal } from '@/components/ServiceReviewsModal';
+import { StartChatSheet } from '@/components/StartChatSheet';
 
 export default function ServiceDetailScreen() {
   const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { favorites, toggleFavorite, addRequest, hydrated, customServices } = useMarketplace();
+  const { favorites, toggleFavorite, startChatRequest, hydrated, customServices } = useMarketplace();
   // customServices is read so this screen re-renders when the shared list refreshes.
   void customServices;
   const { session } = useAuth();
   const service = getService(id);
   const [area, setArea] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
   const [reviewsOpen, setReviewsOpen] = useState(false);
 
   // Fall back to the home tab when there is nothing to go back to (e.g. page reloaded on web).
@@ -54,22 +55,29 @@ export default function ServiceDetailScreen() {
   const isOwner = Boolean(session && service.ownerId && service.ownerId === session.user.id);
   const chosenArea = area ?? (service.serviceAreas.length === 1 ? service.serviceAreas[0] : null);
 
-  async function addToRequests() {
-    if (!service || adding) return;
+  function openChat() {
+    if (!service) return;
     if (!chosenArea) {
       Alert.alert('Choose an area', 'Pick the barangay or town where you need this service.');
       return;
     }
-    setAdding(true);
-    try {
-      const requestId = await addRequest(service.id, chosenArea);
-      // Go straight to checkout for the request we just created.
-      router.replace({ pathname: '/(tabs)/requests', params: { checkout: requestId, t: String(Date.now()) } });
-    } catch (error) {
-      Alert.alert('Could not add request', error instanceof Error ? error.message : 'Please try again.');
-    } finally {
-      setAdding(false);
+    if (!session) {
+      router.push({ pathname: '/login', params: { redirect: `/service/${service.id}` } });
+      return;
     }
+    if (!service.ownerId || service.synced === false) {
+      Alert.alert('Provider not reachable yet', 'This provider\'s listing is not online yet, so chat is not available.');
+      return;
+    }
+    setChatOpen(true);
+  }
+
+  async function startChat(firstMessage: string) {
+    if (!service) return;
+    const { requestId, messageSent } = await startChatRequest(service.id, chosenArea ?? undefined, firstMessage);
+    setChatOpen(false);
+    if (!messageSent && firstMessage.trim()) Alert.alert('Message not sent', 'The chat is open, but your first message did not go through. Please send it again.');
+    router.push({ pathname: '/chat/[id]', params: { id: requestId } });
   }
 
   return (
@@ -173,13 +181,17 @@ export default function ServiceDetailScreen() {
 
         <View style={{ marginTop: 24 }}>
           <ActionButton
-            label={adding ? 'Adding…' : 'Add to requests'}
-            icon="plus"
-            disabled={adding || paused}
-            onPress={() => void addToRequests()}
+            label="Chat with provider"
+            icon="message-circle"
+            disabled={paused}
+            onPress={openChat}
           />
+          <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 10 }}>
+            Tell the provider when you want it done. They will send you the final date, time and price to confirm.
+          </Text>
         </View>
       </ScrollView>
+      {chatOpen ? <StartChatSheet service={service} area={chosenArea} onClose={() => setChatOpen(false)} onStart={startChat} /> : null}
       {reviewsOpen ? (
         <ServiceReviewsModal
           serviceId={service.id}
