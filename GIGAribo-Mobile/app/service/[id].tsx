@@ -89,6 +89,12 @@ export default function ServiceDetailScreen() {
               <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: '700' }}>{category.title}</Text>
             </View>
           ) : null}
+          {service.flexible ? (
+            <View style={[styles.categoryPill, { backgroundColor: colors.accent }]}>
+              <Feather name="clock" size={12} color={colors.primary} />
+              <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: '700' }}>Flexible schedule · by commission</Text>
+            </View>
+          ) : null}
           <Text style={[styles.title, { color: colors.foreground }]}>{service.title}</Text>
           {service.subtitle && service.subtitle !== service.title ? (
             <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>{service.subtitle}</Text>

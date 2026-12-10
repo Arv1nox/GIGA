@@ -25,12 +25,12 @@
     "expo-glass-effect": "~57.0.5",
     "expo-haptics": "~57.0.1",
     "expo-image": "~57.0.1",
-    "expo-image-picker": "~57.0.21",
+    "expo-image-picker": "~57.0.22",
     "expo-linear-gradient": "~57.0.1",
-    "expo-linking": "~57.0.3",
-    "expo-location": "~57.0.23",
+    "expo-linking": "~57.0.14",
+    "expo-location": "~57.0.24",
     "expo-router": "~57.0.30",
-    "expo-splash-screen": "~57.0.11",
+    "expo-splash-screen": "~57.0.12",
     "expo-status-bar": "~57.0.1",
     "expo-symbols": "~57.0.1",
     "expo-system-ui": "~57.0.1",
@@ -43,7 +43,7 @@
     "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
-    "react-native-svg": "15.15.4",
+    "react-native-svg": "^10.0.0",
     "react-native-url-polyfill": "^4.0.0",
     "react-native-web": "~0.21.0",
     "react-native-worklets": "0.10.1"
@@ -54,7 +54,7 @@
     "@types/react-dom": "~19.2.2",
     "babel-plugin-react-compiler": "^19.0.0-beta-e993439-20250117",
     "typescript": "~6.0.3",
-    "zod": "^3.25.76",
-    "zod-validation-error": "^3.4.0"
+    "zod": "^4.6.7",
+    "zod-validation-error": "^5.0.0"
   }
 }

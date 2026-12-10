@@ -1,6 +1,7 @@
 import React from 'react';
 import { Platform, StyleSheet, useColorScheme, View } from 'react-native';
 import { useColors } from '@/hooks/useColors';
+import { useAuth } from '@/context/AuthContext';
 import { Feather } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { isLiquidGlassAvailable } from 'expo-glass-effect';
@@ -9,6 +10,7 @@ import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { SymbolView } from 'expo-symbols';
 
 function NativeTabLayout() {
+  const { isProvider } = useAuth();
   return (
     <NativeTabs>
       <NativeTabs.Trigger name="shop">
@@ -20,8 +22,8 @@ function NativeTabLayout() {
         <NativeTabs.Trigger.Label>Explore</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="requests">
-        <NativeTabs.Trigger.Icon sf={{ default: 'doc.text', selected: 'doc.text.fill' }} />
-        <NativeTabs.Trigger.Label>Requests</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf={isProvider ? { default: 'briefcase', selected: 'briefcase.fill' } : { default: 'doc.text', selected: 'doc.text.fill' }} />
+        <NativeTabs.Trigger.Label>{isProvider ? 'Services' : 'Requests'}</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="favourites">
         <NativeTabs.Trigger.Icon sf={{ default: 'heart', selected: 'heart.fill' }} />
@@ -37,6 +39,7 @@ function NativeTabLayout() {
 
 function ClassicTabLayout() {
   const colors = useColors();
+  const { isProvider } = useAuth();
   const isDark = useColorScheme() === 'dark';
   const isIOS = Platform.OS === 'ios';
   const isWeb = Platform.OS === 'web';
@@ -65,7 +68,7 @@ function ClassicTabLayout() {
     >
       <Tabs.Screen name="shop" options={{ title: 'Shop', tabBarIcon: ({ color }) => isIOS ? <SymbolView name="storefront" tintColor={color} size={22} /> : <Feather name="home" size={21} color={color} /> }} />
       <Tabs.Screen name="explore" options={{ title: 'Explore', tabBarIcon: ({ color }) => isIOS ? <SymbolView name="magnifyingglass" tintColor={color} size={22} /> : <Feather name="search" size={21} color={color} /> }} />
-      <Tabs.Screen name="requests" options={{ title: 'Requests', tabBarIcon: ({ color }) => isIOS ? <SymbolView name="doc.text" tintColor={color} size={21} /> : <Feather name="file-text" size={21} color={color} /> }} />
+      <Tabs.Screen name="requests" options={{ title: isProvider ? 'Services' : 'Requests', tabBarIcon: ({ color }) => isIOS ? <SymbolView name={isProvider ? 'briefcase' : 'doc.text'} tintColor={color} size={21} /> : <Feather name={isProvider ? 'briefcase' : 'file-text'} size={21} color={color} /> }} />
       <Tabs.Screen name="favourites" options={{ title: 'Favourite', tabBarIcon: ({ color }) => isIOS ? <SymbolView name="heart" tintColor={color} size={21} /> : <Feather name="heart" size={21} color={color} /> }} />
       <Tabs.Screen name="account" options={{ title: 'Account', tabBarIcon: ({ color }) => isIOS ? <SymbolView name="person.crop.circle" tintColor={color} size={21} /> : <Feather name="user" size={21} color={color} /> }} />
     </Tabs>

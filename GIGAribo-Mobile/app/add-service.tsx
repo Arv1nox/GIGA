@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -9,14 +9,113 @@ import { ActionButton, BrandMark, FormField, IconButton, Page } from '@/componen
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { useAuth } from '@/context/AuthContext';
-import { categories, DEFAULT_WORK_END, DEFAULT_WORK_START, formatHour, formatPrice, getWorkingHours } from '@/constants/marketplace';
+import { ALL_DAYS, categories, guessCategory, DEFAULT_WORK_END, DEFAULT_WORK_START, WEEKDAYS, formatPrice, formatTime, formatWorkingDays, getWorkingDays, getWorkingHours } from '@/constants/marketplace';
 
 type FeatherName = React.ComponentProps<typeof Feather>['name'];
 
 const PRICE_IDEAS = [500, 850, 1200, 2000];
-// Opening hours a provider can pick (24-hour clock). Closing is always later than opening.
-const OPEN_HOURS = [5, 6, 7, 8, 9, 10, 11, 12];
-const CLOSE_HOURS = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
+const DAY_SHORTCUTS: { label: string; days: number[] }[] = [
+  { label: 'Every day', days: ALL_DAYS },
+  { label: 'Mon to Fri', days: [1, 2, 3, 4, 5] },
+  { label: 'Mon to Sat', days: [1, 2, 3, 4, 5, 6] },
+  { label: 'Weekends', days: [6, 0] },
+];
+
+const pad2 = (value: number) => String(value).padStart(2, '0');
+
+/** "8", "01", PM -> minutes after midnight (13:01 = 781). Returns null while the boxes hold something that is not a time yet. */
+function parseTime(hourText: string, minuteText: string, pm: boolean) {
+  if (!/^\d{1,2}$/.test(hourText) || !/^\d{1,2}$/.test(minuteText)) return null;
+  const hour = Number(hourText);
+  const minute = Number(minuteText);
+  if (hour < 1 || hour > 12 || minute > 59) return null;
+  return ((hour % 12) + (pm ? 12 : 0)) * 60 + minute;
+}
+
+/** A time setting down to the minute: type the hour and minutes (8 : 01) and pick AM or PM. */
+function TimeField({ label, minutes, onChange }: { label: string; minutes: number; onChange: (minutes: number) => void }) {
+  const colors = useColors();
+  const hour24 = Math.floor(minutes / 60);
+  const pm = hour24 >= 12;
+  const [hourText, setHourText] = useState(String(hour24 % 12 || 12));
+  const [minuteText, setMinuteText] = useState(pad2(minutes % 60));
+
+  // Follow outside changes (like opening a saved service) but never rewrite what is being typed.
+  useEffect(() => {
+    if (parseTime(hourText, minuteText, pm) !== minutes) {
+      setHourText(String(hour24 % 12 || 12));
+      setMinuteText(pad2(minutes % 60));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [minutes]);
+
+  const tidy = () => {
+    setHourText(String(hour24 % 12 || 12));
+    setMinuteText(pad2(minutes % 60));
+  };
+  const typeHour = (text: string) => {
+    const clean = text.replace(/\D/g, '').slice(0, 2);
+    setHourText(clean);
+    const next = parseTime(clean, minuteText, pm);
+    if (next !== null) onChange(next);
+  };
+  const typeMinute = (text: string) => {
+    const clean = text.replace(/\D/g, '').slice(0, 2);
+    setMinuteText(clean);
+    const next = parseTime(hourText, clean, pm);
+    if (next !== null) onChange(next);
+  };
+  const pickPeriod = (nextPm: boolean) => {
+    const next = parseTime(hourText, minuteText, nextPm);
+    onChange(next ?? ((hour24 % 12) + (nextPm ? 12 : 0)) * 60 + (minutes % 60));
+  };
+  const inputStyle = [styles.timeInput, { backgroundColor: colors.accent, color: colors.foreground }];
+
+  return (
+    <View style={[styles.timeCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <Text style={{ color: colors.mutedForeground, fontSize: 10, fontWeight: '800', letterSpacing: 1, width: 52 }}>{label.toUpperCase()}</Text>
+      <View style={styles.timeControls}>
+        <TextInput
+          accessibilityLabel={`${label} hour`}
+          value={hourText}
+          onChangeText={typeHour}
+          onBlur={tidy}
+          keyboardType="number-pad"
+          maxLength={2}
+          selectTextOnFocus
+          style={inputStyle}
+        />
+        <Text style={{ color: colors.foreground, fontSize: 18, fontWeight: '800' }}>:</Text>
+        <TextInput
+          accessibilityLabel={`${label} minutes`}
+          value={minuteText}
+          onChangeText={typeMinute}
+          onBlur={tidy}
+          keyboardType="number-pad"
+          maxLength={2}
+          selectTextOnFocus
+          style={inputStyle}
+        />
+        <View style={[styles.periodBox, { borderColor: colors.border }]}>
+          {[false, true].map((isPm) => {
+            const selected = pm === isPm;
+            return (
+              <Pressable
+                key={isPm ? 'pm' : 'am'}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                onPress={() => pickPeriod(isPm)}
+                style={[styles.periodButton, { backgroundColor: selected ? colors.primary : 'transparent' }]}
+              >
+                <Text style={{ color: selected ? '#FFFFFF' : colors.mutedForeground, fontSize: 12, fontWeight: '800' }}>{isPm ? 'PM' : 'AM'}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    </View>
+  );
+}
 
 /** Providers add (or edit) a service customers can find and request. */
 export default function AddServiceScreen() {
@@ -29,7 +128,6 @@ export default function AddServiceScreen() {
 
   const [title, setTitle] = useState(editing?.title ?? '');
   const [subtitle, setSubtitle] = useState(editing && editing.subtitle !== editing.title ? editing.subtitle : '');
-  const [category, setCategory] = useState(editing?.category ?? String(meta.service_category ?? ''));
   const [price, setPrice] = useState(editing ? String(editing.price) : '');
   const [area, setArea] = useState(editing?.area ?? String(meta.base_area ?? 'Naga City'));
   const [areas, setAreas] = useState(editing ? editing.serviceAreas.join(', ') : '');
@@ -38,8 +136,13 @@ export default function AddServiceScreen() {
   const [imageType, setImageType] = useState<string | null>(null);
   const [imageChanged, setImageChanged] = useState(false);
   const savedHours = getWorkingHours(editing);
-  const [workStart, setWorkStart] = useState(editing ? savedHours.start : DEFAULT_WORK_START);
-  const [workEnd, setWorkEnd] = useState(editing ? savedHours.end : DEFAULT_WORK_END);
+  const [workStart, setWorkStart] = useState(editing ? savedHours.start : DEFAULT_WORK_START * 60);
+  const [workEnd, setWorkEnd] = useState(editing ? savedHours.end : DEFAULT_WORK_END * 60);
+  // Working hours are kept in minutes after midnight so providers can pick times like 8:01 AM.
+  const hoursValid = workEnd - workStart >= 60;
+  // Flexible / commission work: no fixed hours or days, customers just send a request.
+  const [flexible, setFlexible] = useState(editing?.flexible === true);
+  const [workDays, setWorkDays] = useState<number[]>(editing ? getWorkingDays(editing) : ALL_DAYS);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const subtitleRef = useRef<TextInput>(null);
   const priceRef = useRef<TextInput>(null);
@@ -48,7 +151,7 @@ export default function AddServiceScreen() {
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
-    else router.replace('/my-services');
+    else router.replace('/(tabs)/requests');
   };
 
   if (!loading && !isProvider) {
@@ -90,6 +193,8 @@ export default function AddServiceScreen() {
   }
 
   const amount = Number(price.replace(/[^\d.]/g, ''));
+  // No category picker any more: it is worked out from what the provider types.
+  const category = guessCategory(title, subtitle) !== 'other' ? guessCategory(title, subtitle) : (editing?.category ?? 'other');
   const chosen = categories.find((item) => item.id === category);
   const businessName = String(meta.business_name ?? '').trim() || String(meta.name ?? '').trim();
 
@@ -106,16 +211,20 @@ export default function AddServiceScreen() {
       Alert.alert('Name your service', 'Give your service a short name, for example "Aircon cleaning".');
       return;
     }
-    if (!category) {
-      Alert.alert('Choose a category', 'Pick the category that fits this service best.');
-      return;
-    }
     if (!Number.isFinite(amount) || amount <= 0) {
       Alert.alert('Add a price', 'Enter the starting price in pesos, for example 850.');
       return;
     }
     if (cleanArea.length < 2) {
       Alert.alert('Add your base area', 'Add the place where you are based, for example Naga City.');
+      return;
+    }
+    if (!flexible && !hoursValid) {
+      Alert.alert('Check your working hours', 'Closing time must be at least an hour after opening time.');
+      return;
+    }
+    if (!flexible && workDays.length === 0) {
+      Alert.alert('Pick your open days', 'Choose at least one day of the week that you take jobs.');
       return;
     }
     if (!session || isSubmitting) return;
@@ -127,8 +236,12 @@ export default function AddServiceScreen() {
       price: Math.round(amount),
       area: cleanArea,
       serviceAreas: serviceAreas.length > 0 ? serviceAreas : [cleanArea],
-      workStart,
-      workEnd,
+      workStart: Math.floor(workStart / 60),
+      workEnd: Math.ceil(workEnd / 60),
+      workStartMin: workStart,
+      workEndMin: workEnd,
+      workDays: [...workDays].sort((a, b) => a - b),
+      flexible,
       // Only send the photo when it was added or changed (an untouched saved photo stays as it is).
       ...(!editing || imageChanged ? { image, imageType } : {}),
     };
@@ -146,7 +259,7 @@ export default function AddServiceScreen() {
           ? `"${cleanTitle}" was updated for customers.`
           : `"${cleanTitle}" is now listed for customers to find.`
         : `"${cleanTitle}" was saved on this phone only. Customers can't see it until the shared services table is set up in Supabase (supabase/services.sql). You can share it later from My services.`) + photoNote;
-      Alert.alert(editing ? 'Service updated' : 'Service added', message, [{ text: 'OK', onPress: () => router.replace('/my-services') }]);
+      Alert.alert(editing ? 'Service updated' : 'Service added', message, [{ text: 'OK', onPress: () => router.replace('/(tabs)/requests') }]);
     } catch (error) {
       Alert.alert('Could not save service', error instanceof Error ? error.message : 'Please try again.');
     } finally {
@@ -204,16 +317,21 @@ export default function AddServiceScreen() {
           )}
         </View>
 
-        <FormField
-          label="Service name"
-          value={title}
-          onChangeText={setTitle}
-          placeholder="Aircon cleaning"
-          autoCapitalize="sentences"
-          returnKeyType="next"
-          onSubmitEditing={() => subtitleRef.current?.focus()}
-          submitBehavior="submit"
-        />
+        <View style={{ gap: 7 }}>
+          <FormField
+            label="Add your service here"
+            value={title}
+            onChangeText={setTitle}
+            placeholder="Type the service you offer"
+            autoCapitalize="sentences"
+            returnKeyType="next"
+            onSubmitEditing={() => subtitleRef.current?.focus()}
+            submitBehavior="submit"
+          />
+          <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16, opacity: 0.6 }}>
+            Examples: Aircon cleaning, Tutoring, Photography, Motorcycle repair, Haircut at home, Event hosting, Laundry pickup
+          </Text>
+        </View>
         <FormField
           label="Short description"
           value={subtitle}
@@ -224,27 +342,6 @@ export default function AddServiceScreen() {
           onSubmitEditing={() => priceRef.current?.focus()}
           submitBehavior="submit"
         />
-
-        <View style={{ gap: 9 }}>
-          <Text style={[styles.label, { color: colors.mutedForeground }]}>Category</Text>
-          <View style={styles.chips}>
-            {categories.map((item) => {
-              const selected = category === item.id;
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => setCategory(item.id)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  style={[styles.chip, { backgroundColor: selected ? colors.accent : colors.card, borderColor: selected ? colors.primary : colors.border }]}
-                >
-                  <Feather name={item.icon as FeatherName} size={14} color={selected ? colors.primary : colors.mutedForeground} />
-                  <Text style={{ color: selected ? colors.primary : colors.foreground, fontSize: 12, fontWeight: '700' }}>{item.title}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
 
         <View style={{ gap: 9 }}>
           <FormField
@@ -295,40 +392,97 @@ export default function AddServiceScreen() {
           onSubmitEditing={saveService}
         />
 
-        <View style={{ gap: 9 }}>
-          <Text style={[styles.label, { color: colors.mutedForeground }]}>Working hours</Text>
-          <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: -4 }}>
-            Customers can only book times inside these hours. Open {formatHour(workStart)} to {formatHour(workEnd)}.
-          </Text>
-          <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: '700' }}>Opens</Text>
-          <View style={styles.chips}>
-            {OPEN_HOURS.map((hour) => (
+        <View style={{ gap: 10 }}>
+          <Text style={[styles.label, { color: colors.mutedForeground }]}>How do you take jobs?</Text>
+          {[
+            { value: false, icon: 'calendar' as const, title: 'Fixed schedule', copy: 'Customers pick a date and time inside your working hours.' },
+            { value: true, icon: 'edit-3' as const, title: 'Flexible / commission', copy: 'No set hours. Customers send a request and you agree the details, date and price together.' },
+          ].map((option) => {
+            const selected = flexible === option.value;
+            return (
               <Pressable
-                key={`open-${hour}`}
+                key={option.title}
                 accessibilityRole="button"
-                accessibilityState={{ selected: workStart === hour }}
-                onPress={() => setWorkStart(hour)}
-                style={[styles.priceChip, { backgroundColor: workStart === hour ? colors.accent : colors.card, borderColor: workStart === hour ? colors.primary : colors.border }]}
+                accessibilityState={{ selected }}
+                onPress={() => setFlexible(option.value)}
+                style={[styles.modeCard, { backgroundColor: selected ? colors.accent : colors.card, borderColor: selected ? colors.primary : colors.border }]}
               >
-                <Text style={{ color: workStart === hour ? colors.primary : colors.mutedForeground, fontSize: 12, fontWeight: '700' }}>{formatHour(hour)}</Text>
+                <View style={[styles.previewIcon, { backgroundColor: colors.card, width: 36, height: 36, borderRadius: 12 }]}>
+                  <Feather name={option.icon} size={16} color={colors.primary} />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '800' }}>{option.title}</Text>
+                  <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 15 }}>{option.copy}</Text>
+                </View>
+                <Feather name={selected ? 'check-circle' : 'circle'} size={18} color={selected ? colors.primary : colors.mutedForeground} />
               </Pressable>
-            ))}
-          </View>
-          <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: '700' }}>Closes</Text>
-          <View style={styles.chips}>
-            {CLOSE_HOURS.map((hour) => (
-              <Pressable
-                key={`close-${hour}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: workEnd === hour }}
-                onPress={() => setWorkEnd(hour)}
-                style={[styles.priceChip, { backgroundColor: workEnd === hour ? colors.accent : colors.card, borderColor: workEnd === hour ? colors.primary : colors.border }]}
-              >
-                <Text style={{ color: workEnd === hour ? colors.primary : colors.mutedForeground, fontSize: 12, fontWeight: '700' }}>{formatHour(hour)}</Text>
-              </Pressable>
-            ))}
-          </View>
+            );
+          })}
+          {flexible ? (
+            <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>
+              Good for entrepreneurs and made-to-order work. You can switch back to a fixed schedule any time by editing the service.
+            </Text>
+          ) : null}
         </View>
+
+        {flexible ? null : (
+          <>
+        <View style={{ gap: 10 }}>
+          <Text style={[styles.label, { color: colors.mutedForeground }]}>Working hours</Text>
+          <TimeField label="Opens" minutes={workStart} onChange={setWorkStart} />
+          <TimeField label="Closes" minutes={workEnd} onChange={setWorkEnd} />
+          {hoursValid ? (
+            <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>
+              Customers can book hourly times starting {formatTime(workStart)}; the last one starts an hour before you close at {formatTime(workEnd)}.
+            </Text>
+          ) : (
+            <Text accessibilityRole="alert" style={{ color: colors.destructive, fontSize: 11, fontWeight: '700' }}>
+              Closing time must be at least an hour after opening time.
+            </Text>
+          )}
+        </View>
+
+        <View style={{ gap: 10 }}>
+          <Text style={[styles.label, { color: colors.mutedForeground }]}>Open on these days</Text>
+          <View style={styles.dayRow}>
+            {WEEKDAYS.map((day) => {
+              const selected = workDays.includes(day.id);
+              return (
+                <Pressable
+                  key={day.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`${day.short} ${selected ? 'open' : 'closed'}`}
+                  onPress={() => setWorkDays((days) => (days.includes(day.id) ? days.filter((item) => item !== day.id) : [...days, day.id]))}
+                  style={[styles.dayChip, { backgroundColor: selected ? colors.primary : colors.card, borderColor: selected ? colors.primary : colors.border }]}
+                >
+                  <Text style={{ color: selected ? '#FFFFFF' : colors.mutedForeground, fontSize: 12, fontWeight: '800' }}>{day.short}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={styles.chips}>
+            {DAY_SHORTCUTS.map((shortcut) => {
+              const active = shortcut.days.length === workDays.length && shortcut.days.every((day) => workDays.includes(day));
+              return (
+                <Pressable
+                  key={shortcut.label}
+                  accessibilityRole="button"
+                  onPress={() => setWorkDays(shortcut.days)}
+                  style={[styles.priceChip, { backgroundColor: active ? colors.accent : colors.card, borderColor: active ? colors.primary : colors.border }]}
+                >
+                  <Text style={{ color: active ? colors.primary : colors.mutedForeground, fontSize: 12, fontWeight: '700' }}>{shortcut.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={{ color: colors.mutedForeground, fontSize: 11 }}>
+            {workDays.length > 0 ? `Open ${formatWorkingDays(workDays)}. Other days stay greyed out for customers.` : 'Select at least one day.'}
+          </Text>
+        </View>
+
+          </>
+        )}
 
         <ActionButton
           label={isSubmitting ? 'Saving...' : editing ? 'Save changes' : 'Add service'}
@@ -350,6 +504,14 @@ const styles = StyleSheet.create({
   label: { fontSize: 12, fontWeight: '700' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 9 },
+  modeCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1.5, borderRadius: 16, padding: 12 },
+  timeCard: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10 },
+  timeControls: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  timeInput: { width: 46, height: 40, borderRadius: 12, textAlign: 'center', fontSize: 16, fontWeight: '800', paddingVertical: 0 },
+  periodBox: { flexDirection: 'row', borderWidth: 1, borderRadius: 12, overflow: 'hidden', marginLeft: 4 },
+  periodButton: { height: 38, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center' },
+  dayRow: { flexDirection: 'row', gap: 6 },
+  dayChip: { flex: 1, height: 40, borderWidth: 1, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   priceChip: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 11, paddingVertical: 6 },
   photoEmpty: { alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderStyle: 'dashed', borderRadius: 16, paddingVertical: 22 },
   photoBox: { borderWidth: 1, borderRadius: 16, overflow: 'hidden' },

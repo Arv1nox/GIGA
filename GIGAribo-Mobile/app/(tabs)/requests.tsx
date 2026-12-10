@@ -5,10 +5,11 @@ import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { useAuth } from '@/context/AuthContext';
-import { getService, formatPrice, type ServiceRequest } from '@/constants/marketplace';
+import { getService, formatPrice, isFlexibleSlot, type ServiceRequest } from '@/constants/marketplace';
 import { ActionButton, EmptyState, IconButton, Page, ServiceImage, uiStyles } from '@/components/MarketplaceUI';
 import { RequestCheckout } from '@/components/RequestCheckout';
 import { RateServiceModal } from '@/components/RateServiceModal';
+import { MyServicesView } from '@/app/my-services';
 
 type View_ = 'pending' | 'active' | 'history';
 
@@ -23,7 +24,15 @@ function isPastRequest(request: ServiceRequest) {
   return request.status === 'Placed' && ['completed', 'declined', 'cancelled'].includes(request.providerStatus ?? '');
 }
 
-export default function RequestsScreen() {
+/** Providers see their services here (the tab is called Services for them); customers see their requests. */
+export default function RequestsTab() {
+  const { isProvider, loading } = useAuth();
+  if (isProvider) return <MyServicesView embedded />;
+  if (loading) return <Page tabbed><View /></Page>;
+  return <CustomerRequestsScreen />;
+}
+
+function CustomerRequestsScreen() {
   const colors = useColors();
   const { requests, removeRequest, removeRequests, checkoutRequest, cancelRequest, hydrated, myRatings, rateRequest } = useMarketplace();
   const { session, loading: authLoading } = useAuth();
@@ -170,7 +179,9 @@ export default function RequestsScreen() {
               const info = request.status === 'Cancelled' || a === 'cancelled'
                 ? { label: 'Cancelled', color: colors.destructive }
                 : a === 'declined' ? { label: 'Declined by provider', color: colors.destructive } : { label: 'Completed', color: '#2E9E6B' };
-              const when = request.checkout
+              const when = request.checkout && isFlexibleSlot(request.checkout.timeSlot)
+                ? 'Flexible schedule'
+                : request.checkout
                 ? `${new Date(`${request.checkout.scheduledDate}T12:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })} · ${request.checkout.timeSlot}`
                 : new Date(request.createdAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
               return (
@@ -276,7 +287,9 @@ export default function RequestsScreen() {
                       <View style={styles.scheduled}>
                         <Feather name="calendar" size={13} color={colors.mutedForeground} />
                         <Text style={[styles.scheduleText, { color: colors.mutedForeground }]}>
-                          {new Date(`${request.checkout.scheduledDate}T12:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })} · {request.checkout.timeSlot}
+                          {isFlexibleSlot(request.checkout.timeSlot)
+                            ? 'Flexible schedule · agree the details in Chat'
+                            : `${new Date(`${request.checkout.scheduledDate}T12:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })} · ${request.checkout.timeSlot}`}
                         </Text>
                       </View>
                     ) : null}

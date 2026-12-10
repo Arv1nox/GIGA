@@ -25,8 +25,9 @@ export default function AccountScreen() {
   const [signOutError, setSignOutError] = useState('');
 
   const signedIn = Boolean(session);
+  // Providers manage everything from the Services tab, so they get no Requests row (or a duplicate My services row) here.
   const menuItems = isProvider
-    ? [{ label: 'My services', icon: 'briefcase' as const, route: '/my-services' }, { label: 'Bookings', icon: 'calendar' as const, route: '/bookings' }, ...menu]
+    ? [{ label: 'Bookings', icon: 'calendar' as const, route: '/bookings' }, ...menu.filter((item) => item.label !== 'Requests')]
     : menu;
   // Prefer the saved profile name; otherwise use the full name entered at sign-up.
   const signupName = String(session?.user.user_metadata?.name ?? '').trim();

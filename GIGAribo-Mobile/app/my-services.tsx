@@ -21,7 +21,7 @@ import { useColors } from '@/hooks/useColors';
 import { ActionButton, EmptyState, IconButton, Page, uiStyles } from '@/components/MarketplaceUI';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { useAuth } from '@/context/AuthContext';
-import { categories, formatPrice, type Service } from '@/constants/marketplace';
+import { categories, formatPrice, formatTime, formatWorkingDays, getWorkingDays, getWorkingHours, type Service } from '@/constants/marketplace';
 
 type FeatherName = React.ComponentProps<typeof Feather>['name'];
 type Filter = 'all' | 'live' | 'paused';
@@ -59,7 +59,12 @@ function PressScale({
 }
 
 /** Provider home: stats, filters and the services this provider has added. */
+/** Standalone screen (kept so old links still work). The provider's Services tab uses MyServicesView directly. */
 export default function MyServicesScreen() {
+  return <MyServicesView />;
+}
+
+export function MyServicesView({ embedded = false }: { embedded?: boolean }) {
   const colors = useColors();
   const { session, isProvider, loading } = useAuth();
   const { customServices, updateCustomService, removeCustomService, refreshServices, refreshBookings, unseenBookingCount, pendingBookingCount, bookings } = useMarketplace();
@@ -149,14 +154,14 @@ export default function MyServicesScreen() {
   ];
 
   return (
-    <Page>
+    <Page tabbed={embedded}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[uiStyles.scrollContent, { paddingTop: 10, paddingBottom: 110 }]}
+        contentContainerStyle={[uiStyles.scrollContent, { paddingTop: 10, paddingBottom: embedded ? 190 : 110 }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
       >
-        <View style={styles.header}>
-          <IconButton icon="chevron-left" accessibilityLabel="Back" onPress={goBack} />
+        <View style={[styles.header, embedded && { justifyContent: 'flex-start' }]}>
+          {embedded ? null : <IconButton icon="chevron-left" accessibilityLabel="Back" onPress={goBack} />}
           <View style={[styles.badge, { backgroundColor: colors.accent }]}>
             <Feather name="briefcase" size={12} color={colors.primary} />
             <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>PROVIDER</Text>
@@ -164,7 +169,7 @@ export default function MyServicesScreen() {
         </View>
         <Text style={[styles.title, { color: colors.foreground }]}>{firstName ? `Hi, ${firstName}` : 'My services'}</Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 13, marginTop: 2 }}>
-          {businessName ? `${businessName} · ` : ''}Tap a tile to filter your list.
+          {businessName ? `${businessName} · ` : ''}Manage your services and bookings here.
         </Text>
 
         <View style={styles.tiles}>
@@ -284,6 +289,12 @@ export default function MyServicesScreen() {
                   </View>
 
                   <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11 }}>Covers {service.serviceAreas.join(', ')}</Text>
+                  <View style={styles.syncTag}>
+                    <Feather name="clock" size={11} color={colors.mutedForeground} />
+                    <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11, flex: 1 }}>
+                      {service.flexible ? 'Flexible schedule · by commission' : `${formatWorkingDays(getWorkingDays(service))} · ${formatTime(getWorkingHours(service).start)} to ${formatTime(getWorkingHours(service).end)}`}
+                    </Text>
+                  </View>
 
                   <View style={styles.cardBottom}>
                     <View style={styles.syncTag}>
@@ -330,7 +341,7 @@ export default function MyServicesScreen() {
         )}
       </ScrollView>
 
-      <View pointerEvents="box-none" style={styles.fabWrap}>
+      <View pointerEvents="box-none" style={[styles.fabWrap, embedded && { bottom: 100 }]}>
         <PressScale accessibilityLabel="Add a service" onPress={() => { tap(); router.push('/add-service'); }} style={[styles.fab, { backgroundColor: colors.primary }]}>
           <Feather name="plus" size={20} color="#FFFFFF" />
           <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '800' }}>Add</Text>

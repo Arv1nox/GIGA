@@ -45,11 +45,6 @@ function DetailsForm({ email }: { email: string }) {
   const [savingDetails, setSavingDetails] = useState(false);
   const [detailsStatus, setDetailsStatus] = useState<Status>(null);
 
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [savingPassword, setSavingPassword] = useState(false);
-  const [passwordStatus, setPasswordStatus] = useState<Status>(null);
-
   async function saveDetails() {
     setDetailsStatus(null);
     const trimmed = name.trim();
@@ -78,28 +73,6 @@ function DetailsForm({ email }: { email: string }) {
     router.dismissTo('/(tabs)/account');
   }
 
-  async function changePassword() {
-    setPasswordStatus(null);
-    if (newPassword.length < 8) {
-      setPasswordStatus({ kind: 'error', message: 'Use at least 8 characters.' });
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordStatus({ kind: 'error', message: 'The two passwords do not match.' });
-      return;
-    }
-    setSavingPassword(true);
-    const { error } = await supabase.auth.updateUser({ password: newPassword });
-    setSavingPassword(false);
-    if (error) {
-      setPasswordStatus({ kind: 'error', message: error.message });
-      return;
-    }
-    setNewPassword('');
-    setConfirmPassword('');
-    setPasswordStatus({ kind: 'success', message: 'Your password was updated.' });
-  }
-
   return (
     <SettingsPage title="My details">
       <SectionCard>
@@ -118,13 +91,6 @@ function DetailsForm({ email }: { email: string }) {
         <ActionButton label={savingDetails ? 'Saving...' : 'Save details'} onPress={() => { void saveDetails(); }} disabled={savingDetails} />
       </SectionCard>
 
-      <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>CHANGE PASSWORD</Text>
-      <SectionCard>
-        <FormField label="New password" value={newPassword} onChangeText={setNewPassword} placeholder="At least 8 characters" secureTextEntry autoCapitalize="none" />
-        <FormField label="Confirm new password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Type it again" secureTextEntry autoCapitalize="none" />
-        {passwordStatus ? <StatusText kind={passwordStatus.kind} message={passwordStatus.message} /> : null}
-        <ActionButton label={savingPassword ? 'Updating...' : 'Update password'} secondary onPress={() => { void changePassword(); }} disabled={savingPassword} />
-      </SectionCard>
     </SettingsPage>
   );
 }

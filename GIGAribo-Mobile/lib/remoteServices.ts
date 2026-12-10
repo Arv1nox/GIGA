@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import { DEFAULT_WORK_END, DEFAULT_WORK_START, type Service } from '@/constants/marketplace';
+import { ALL_DAYS, getWorkingHours, type Service } from '@/constants/marketplace';
 
 /** Shape of a row in the Supabase `services` table (see supabase/services.sql). */
 type ServiceRow = {
@@ -19,6 +19,13 @@ type ServiceRow = {
   /** Working hours: need the columns from supabase/working-hours.sql. */
   work_start?: number | null;
   work_end?: number | null;
+  /** Exact opening/closing time in minutes after midnight. Needs the `work_start_min` / `work_end_min` columns (integer). */
+  work_start_min?: number | null;
+  work_end_min?: number | null;
+  /** Days open (0 = Sunday ... 6 = Saturday). Needs the `work_days` column (integer[]). */
+  work_days?: number[] | null;
+  /** Flexible / commission service with no fixed schedule. Needs the `flexible` column (boolean). */
+  flexible?: boolean | null;
 };
 
 function rowToService(row: ServiceRow): Service {
@@ -41,10 +48,15 @@ function rowToService(row: ServiceRow): Service {
     imageUrl: row.image_url || undefined,
     workStart: row.work_start ?? undefined,
     workEnd: row.work_end ?? undefined,
+    workStartMin: row.work_start_min ?? undefined,
+    workEndMin: row.work_end_min ?? undefined,
+    workDays: row.work_days ?? undefined,
+    flexible: row.flexible ?? undefined,
   };
 }
 
 function serviceToRow(service: Service): ServiceRow {
+  const hours = getWorkingHours(service);
   return {
     id: service.id,
     owner_id: service.ownerId ?? '',
@@ -59,13 +71,19 @@ function serviceToRow(service: Service): ServiceRow {
     active: service.active !== false,
     // Only a web URL can be shared; a file on this phone means the upload did not work.
     image_url: service.imageUrl && /^https?:\/\//.test(service.imageUrl) ? service.imageUrl : null,
-    work_start: service.workStart ?? DEFAULT_WORK_START,
-    work_end: service.workEnd ?? DEFAULT_WORK_END,
+    // Whole hours stay filled in for older setups; the exact minutes go in their own columns.
+    work_start: Math.floor(hours.start / 60),
+    work_end: Math.ceil(hours.end / 60),
+    work_start_min: hours.start,
+    work_end_min: hours.end,
+    work_days: service.workDays ?? ALL_DAYS,
+    flexible: service.flexible === true,
   };
 }
 
+// Longer names come first so "work_start_min" is never mistaken for "work_start" when matching an error message.
 // Columns added later by optional SQL files. If one is missing in the database, save without it instead of failing.
-const OPTIONAL_COLUMNS = ['image_url', 'work_start', 'work_end'] as const;
+const OPTIONAL_COLUMNS = ['image_url', 'work_start_min', 'work_end_min', 'work_start', 'work_end', 'work_days', 'flexible'] as const;
 
 async function saveWithoutMissingColumns(
   row: Record<string, unknown>,

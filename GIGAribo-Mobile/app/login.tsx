@@ -45,7 +45,7 @@ export default function LoginScreen() {
     });
     const isProvider = data.user?.user_metadata?.role === 'provider';
     if (isProvider && !hasRedirect) {
-      router.replace('/my-services'); // providers start on their services
+      router.replace('/(tabs)/requests'); // providers start on their services
     } else if (hasRedirect && router.canGoBack()) {
       router.back(); // return to the screen that sent them here
     } else {

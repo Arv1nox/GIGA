@@ -34,6 +34,7 @@ function RootLayoutNav() {
       <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
       <Stack.Screen name="register" />
       <Stack.Screen name="login" />
+      <Stack.Screen name="forgot-password" />
       <Stack.Screen name="register-provider" />
       <Stack.Screen name="my-services" />
       <Stack.Screen name="add-service" />

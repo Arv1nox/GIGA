@@ -33,28 +33,86 @@ export type Service = {
   workStart?: number;
   /** Hour the provider stops taking jobs (1-24). The last job starts an hour before. Defaults to 17 (5:00 PM). */
   workEnd?: number;
+  /** Exact opening and closing time in minutes after midnight (e.g. 8:01 AM = 481). Overrides workStart/workEnd when set. */
+  workStartMin?: number;
+  workEndMin?: number;
+  /** Days of the week the provider takes jobs (0 = Sunday ... 6 = Saturday). Unset means every day. */
+  workDays?: number[];
+  /** Flexible / commission work: no fixed hours, so customers send a request without picking a date and time. */
+  flexible?: boolean;
 };
 
 export const DEFAULT_WORK_START = 8;
 export const DEFAULT_WORK_END = 17;
 
+/** Minutes after midnight -> "8:01 AM". 481 -> "8:01 AM", 780 -> "1:00 PM". */
+export function formatTime(minutes: number) {
+  const total = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
 /** 8 -> "8:00 AM", 13 -> "1:00 PM". */
 export function formatHour(hour: number) {
-  const h = ((hour % 24) + 24) % 24;
-  return `${h % 12 || 12}:00 ${h < 12 ? 'AM' : 'PM'}`;
+  return formatTime(hour * 60);
 }
 
-/** The provider's working hours, falling back to 8:00 AM - 5:00 PM when unset or invalid. */
-export function getWorkingHours(service?: Pick<Service, 'workStart' | 'workEnd'>) {
-  const start = Number.isInteger(service?.workStart) ? (service!.workStart as number) : DEFAULT_WORK_START;
-  const end = Number.isInteger(service?.workEnd) ? (service!.workEnd as number) : DEFAULT_WORK_END;
-  return start >= 0 && end <= 24 && end > start ? { start, end } : { start: DEFAULT_WORK_START, end: DEFAULT_WORK_END };
+/**
+ * The provider's working hours in minutes after midnight (e.g. 8:01 AM = 481).
+ * Uses the exact minutes when saved, otherwise the older whole hours, and falls back to 8:00 AM - 5:00 PM when unset or invalid.
+ */
+export function getWorkingHours(service?: Pick<Service, 'workStart' | 'workEnd' | 'workStartMin' | 'workEndMin'>) {
+  const toMinutes = (minutes: number | undefined, hour: number | undefined, fallbackHour: number) =>
+    Number.isInteger(minutes) ? (minutes as number) : Number.isInteger(hour) ? (hour as number) * 60 : fallbackHour * 60;
+  const start = toMinutes(service?.workStartMin, service?.workStart, DEFAULT_WORK_START);
+  const end = toMinutes(service?.workEndMin, service?.workEnd, DEFAULT_WORK_END);
+  return start >= 0 && end <= 1440 && end - start >= 60 ? { start, end } : { start: DEFAULT_WORK_START * 60, end: DEFAULT_WORK_END * 60 };
 }
 
-/** Hourly time slots a customer can book: from opening time up to the last hour before closing. */
-export function getServiceSlots(service?: Pick<Service, 'workStart' | 'workEnd'>) {
+/** Requests for flexible (commission) services carry this instead of a real time, e.g. "Flexible <request id>". */
+export const FLEXIBLE_SLOT = 'Flexible';
+export function isFlexibleSlot(slot?: string | null) {
+  return Boolean(slot) && String(slot).startsWith(FLEXIBLE_SLOT);
+}
+
+export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+/** Monday-first, because that is how people read a week. `id` matches Date.getDay(). */
+export const WEEKDAYS = [
+  { id: 1, short: 'Mon' },
+  { id: 2, short: 'Tue' },
+  { id: 3, short: 'Wed' },
+  { id: 4, short: 'Thu' },
+  { id: 5, short: 'Fri' },
+  { id: 6, short: 'Sat' },
+  { id: 0, short: 'Sun' },
+];
+
+/** The days the provider is open, falling back to every day when unset or invalid. */
+export function getWorkingDays(service?: Pick<Service, 'workDays'>): number[] {
+  const days = Array.isArray(service?.workDays)
+    ? Array.from(new Set(service!.workDays!.filter((day) => Number.isInteger(day) && day >= 0 && day <= 6)))
+    : [];
+  return days.length > 0 ? days.sort((a, b) => a - b) : ALL_DAYS;
+}
+
+/** [1,2,3,4,5] -> "Mon to Fri", all seven -> "Every day", otherwise "Mon, Wed, Sat". */
+export function formatWorkingDays(days: number[]) {
+  const ordered = WEEKDAYS.filter((day) => days.includes(day.id));
+  if (ordered.length === 7) return 'Every day';
+  if (ordered.length === 0) return 'No days selected';
+  const first = ordered[0];
+  const last = ordered[ordered.length - 1];
+  const consecutive = ordered.length > 2 && WEEKDAYS.indexOf(last) - WEEKDAYS.indexOf(first) === ordered.length - 1;
+  return consecutive ? `${first.short} to ${last.short}` : ordered.map((day) => day.short).join(', ');
+}
+
+/** Hourly time slots a customer can book, counted from the opening time (8:01 AM, 9:01 AM...). The last one starts an hour before closing. */
+export function getServiceSlots(service?: Pick<Service, 'workStart' | 'workEnd' | 'workStartMin' | 'workEndMin'>) {
   const { start, end } = getWorkingHours(service);
-  return Array.from({ length: end - start }, (_, index) => formatHour(start + index));
+  const slots: string[] = [];
+  for (let time = start; time + 60 <= end; time += 60) slots.push(formatTime(time));
+  return slots;
 }
 
 export type Provider = {
@@ -104,6 +162,27 @@ export const categories: Category[] = [
   { id: 'catering', title: 'Catering', icon: 'coffee', tone: 'categoryYellow' },
   { id: 'landscaping', title: 'Landscaping', icon: 'sun', tone: 'categoryGreen' },
 ];
+
+/** Category used when a provider's own service doesn't match one of the home-page tiles. */
+export const OTHER_CATEGORY = 'other';
+
+const categoryKeywords: [string, string[]][] = [
+  ['plumbing', ['plumb', 'pipe', 'faucet', 'leak', 'drain', 'toilet', 'water heater', 'clog', 'sink']],
+  ['cleaning', ['clean', 'laundry', 'sanitiz', 'disinfect', 'housekeep', 'maid', 'janitor']],
+  ['catering', ['cater', 'food', 'meal', 'snack', 'cook', 'bake', 'cake', 'chef', 'buffet']],
+  ['health', ['doctor', 'medical', 'health', 'nurse', 'checkup', 'check-up', 'clinic', 'dental']],
+  ['landscaping', ['landscap', 'garden', 'lawn', 'tree', 'grass']],
+  ['carpentry', ['carpent', 'wood', 'cabinet', 'furniture', 'shelf', 'shelves']],
+];
+
+/** Providers type their own service now, so work out which home-page category (if any) it belongs to. */
+export function guessCategory(...texts: string[]) {
+  const haystack = texts.join(' ').toLowerCase();
+  for (const [id, words] of categoryKeywords) {
+    if (words.some((word) => haystack.includes(word))) return id;
+  }
+  return OTHER_CATEGORY;
+}
 
 /** Live services come from providers (see setCustomMarketplace). There is no built-in sample data. */
 export const services: Service[] = [];

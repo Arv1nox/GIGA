@@ -6,7 +6,7 @@ import { useColors } from '@/hooks/useColors';
 import { ActionButton, IconButton } from '@/components/MarketplaceUI';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { fetchTakenSlots } from '@/lib/remoteBookings';
-import { formatCheckoutPrice, formatHour, getServiceSlots, getWorkingHours, type CheckoutDetails, type Service, type ServiceRequest } from '@/constants/marketplace';
+import { formatCheckoutPrice, FLEXIBLE_SLOT, isFlexibleSlot, formatTime, formatWorkingDays, getServiceSlots, getWorkingDays, getWorkingHours, type CheckoutDetails, type Service, type ServiceRequest } from '@/constants/marketplace';
 
 type Mode = 'checkout' | 'success' | 'cancelConfirm' | 'removeConfirm' | 'cancelled';
 type Section = 'schedule' | null;
@@ -117,6 +117,8 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
     };
     return { min: idFor(1), max: idFor(90) };
   }, []);
+  // Flexible (commission) services have no fixed date or time to pick.
+  const flexible = service.flexible === true;
   const selectedDate = date ? new Date(`${date}T12:00:00`).toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' }) : undefined;
 
   // Slots other customers already booked are reserved: nobody else can pick them until the provider declines or cancels.
@@ -143,7 +145,10 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
   // Only hours inside the provider's working hours can be booked.
   const timeSlots = useMemo(() => getServiceSlots(service), [service]);
   const hours = getWorkingHours(service);
-  const isFullDay = (day: string) => timeSlots.every((slot) => isTaken(day, slot));
+  // Days the provider is closed are greyed out in the calendar, just like fully booked days.
+  const openDays = getWorkingDays(service);
+  const isClosedDay = (day: string) => !openDays.includes(new Date(`${day}T12:00:00`).getDay());
+  const isFullDay = (day: string) => isClosedDay(day) || timeSlots.every((slot) => isTaken(day, slot));
   const resultDate = request.checkout
     ? new Date(`${request.checkout.scheduledDate}T12:00:00`).toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })
     : selectedDate;
@@ -159,11 +164,17 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
   }, [mode]);
 
   async function placeRequest() {
-    if (!date || !time || submitting) return;
+    if ((!flexible && (!date || !time)) || submitting) return;
     setSubmitting(true);
     setError('');
     try {
-      await onPlace({ scheduledDate: date, timeSlot: time, paymentMethod: payment });
+      if (flexible) {
+        // No fixed schedule: record today's date and a unique "Flexible" marker so it never clashes with another request.
+        const now = new Date();
+        await onPlace({ scheduledDate: dayId(now.getFullYear(), now.getMonth(), now.getDate()), timeSlot: `${FLEXIBLE_SLOT} ${request.id}`, paymentMethod: payment });
+      } else {
+        await onPlace({ scheduledDate: date as string, timeSlot: time as string, paymentMethod: payment });
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       if (message.startsWith('That time')) {
@@ -223,6 +234,20 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
                 </View>
               ) : null}
 
+              {flexible ? (
+                <View>
+                  <View style={[styles.optionRow, { borderBottomColor: colors.border }]}>
+                    <View style={[styles.rowIcon, { backgroundColor: colors.categoryBlue }]}><Feather name="calendar" size={17} color={colors.primary} /></View>
+                    <Text style={[styles.rowLabel, { color: colors.foreground }]}>Schedule</Text>
+                    <Text style={[styles.rowValue, { color: colors.foreground }]}>Flexible</Text>
+                  </View>
+                  <Text style={[styles.calendarNote, { color: colors.mutedForeground, paddingVertical: 10 }]}>
+                    This provider works by commission, so there is no fixed date or time. After you place the request, agree on the details, the date and the final price with the provider in Chat.
+                  </Text>
+                </View>
+              ) : null}
+              {flexible ? null : (
+              <>
               <Pressable accessibilityRole="button" onPress={() => setSection(section === 'schedule' ? null : 'schedule')} style={[styles.optionRow, { borderBottomColor: colors.border }]}>
                 <View style={[styles.rowIcon, { backgroundColor: colors.categoryBlue }]}><Feather name="calendar" size={17} color={colors.primary} /></View>
                 <Text style={[styles.rowLabel, { color: colors.foreground }]}>Time</Text>
@@ -233,8 +258,8 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
                 <View style={styles.optionContent}>
                   <Text style={[styles.optionLabel, { color: colors.mutedForeground }]}>PICK A DATE</Text>
                   <Calendar selected={date} min={range.min} max={range.max} isFull={isFullDay} onSelect={(id) => { setDate(id); if (time && isTaken(id, time)) setTime(null); setError(''); }} />
-                  <Text style={[styles.calendarNote, { color: colors.mutedForeground }]}>Greyed-out days are fully booked or not open yet.</Text>
-                  <Text style={[styles.calendarNote, { color: colors.mutedForeground }]}>Working hours: {formatHour(hours.start)} to {formatHour(hours.end)}</Text>
+                  <Text style={[styles.calendarNote, { color: colors.mutedForeground }]}>Greyed-out days are fully booked, closed or not open yet.</Text>
+                  <Text style={[styles.calendarNote, { color: colors.mutedForeground }]}>Open {formatWorkingDays(openDays)}, {formatTime(hours.start)} to {formatTime(hours.end)}</Text>
                   <Text style={[styles.optionLabel, { color: colors.mutedForeground }]}>{date ? `TIMES ON ${selectedDate?.toUpperCase()}` : 'PICK A DATE TO SEE TIMES'}</Text>
                   <View style={styles.schedule}>
                     {timeSlots.map((slot) => {
@@ -258,6 +283,8 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
                   </View>
                 </View>
               ) : null}
+              </>
+              )}
 
               <View style={[styles.optionRow, { borderBottomColor: colors.border }]}>
                 <View style={[styles.rowIcon, { backgroundColor: colors.categoryLavender }]}><Feather name="clock" size={17} color={colors.primary} /></View>
@@ -273,7 +300,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
                 <Text style={[styles.totalValue, { color: colors.foreground }]}>{formatCheckoutPrice(total)}</Text>
               </View>
               <Text style={[styles.disclaimer, { color: colors.mutedForeground }]}>You pay the provider directly after the service. The provider confirms your request before it is scheduled.</Text>
-              <ActionButton label={submitting ? 'Saving request…' : 'Place service'} disabled={!date || !time || submitting} onPress={() => { void placeRequest(); }} />
+              <ActionButton label={submitting ? 'Saving request…' : 'Place service'} disabled={(!flexible && (!date || !time)) || submitting} onPress={() => { void placeRequest(); }} />
             </View>
           </View>
         </View>
@@ -290,7 +317,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
             <Text style={[styles.resultMessage, { color: colors.mutedForeground }]}>Please check Requests for confirmation. It stays under Pending until the provider accepts it. You pay the provider after the service.</Text>
             <View style={[styles.resultSummary, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <Feather name="calendar" size={17} color={colors.primary} />
-              <Text style={[styles.resultSummaryText, { color: colors.foreground }]}>{service.title}{request.serviceArea ? ` · ${request.serviceArea}` : ''}{'\n'}{resultDate} at {request.checkout?.timeSlot ?? time}{'\n'}{formatCheckoutPrice(request.checkout?.total ?? total)} · {request.checkout?.paymentMethod ?? payment}</Text>
+              <Text style={[styles.resultSummaryText, { color: colors.foreground }]}>{service.title}{request.serviceArea ? ` · ${request.serviceArea}` : ''}{'\n'}{isFlexibleSlot(request.checkout?.timeSlot) || (!request.checkout && flexible) ? 'Flexible schedule, agree the details in Chat' : `${resultDate} at ${request.checkout?.timeSlot ?? time}`}{'\n'}{formatCheckoutPrice(request.checkout?.total ?? total)} · {request.checkout?.paymentMethod ?? payment}</Text>
             </View>
           </View>
           <View style={styles.resultActions}>

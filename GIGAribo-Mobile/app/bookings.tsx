@@ -6,7 +6,7 @@ import { Alert } from '@/lib/alert';
 import { useColors } from '@/hooks/useColors';
 import { useAuth } from '@/context/AuthContext';
 import { useMarketplace } from '@/context/MarketplaceContext';
-import { formatPrice } from '@/constants/marketplace';
+import { formatPrice, isFlexibleSlot } from '@/constants/marketplace';
 import type { Booking, BookingStatus } from '@/lib/remoteBookings';
 import { ActionButton, EmptyState, IconButton, Page, uiStyles } from '@/components/MarketplaceUI';
 
@@ -54,7 +54,7 @@ export default function BookingsScreen() {
 
   const goBack = () => {
     if (router.canGoBack()) router.back();
-    else router.replace('/my-services');
+    else router.replace('/(tabs)/requests');
   };
 
   if (!loading && !isProvider) {
@@ -183,7 +183,7 @@ export default function BookingsScreen() {
                     </View>
                     <View style={styles.row}>
                       <Feather name="calendar" size={13} color={colors.mutedForeground} />
-                      <Text style={[styles.rowText, { color: colors.foreground }]}>{formatDay(booking.scheduledDate)} · {booking.timeSlot}</Text>
+                      <Text style={[styles.rowText, { color: colors.foreground }]}>{isFlexibleSlot(booking.timeSlot) ? 'Flexible schedule · agree the details with the customer' : `${formatDay(booking.scheduledDate)} · ${booking.timeSlot}`}</Text>
                     </View>
                     <View style={styles.row}>
                       <Feather name="map-pin" size={13} color={colors.mutedForeground} />

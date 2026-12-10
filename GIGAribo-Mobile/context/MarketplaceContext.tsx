@@ -5,9 +5,11 @@ import {
   getAllServices,
   getService,
   setCustomMarketplace,
+  ALL_DAYS,
   DEFAULT_WORK_END,
   DEFAULT_WORK_START,
   getServiceSlots,
+  isFlexibleSlot,
   type CheckoutDetails,
   type Profile,
   type Service,
@@ -54,6 +56,13 @@ export type NewServiceInput = {
   /** Working hours (24-hour clock): first hour taking jobs and the hour the provider stops. */
   workStart?: number;
   workEnd?: number;
+  /** Exact opening/closing time in minutes after midnight (8:01 AM = 481). */
+  workStartMin?: number;
+  workEndMin?: number;
+  /** Days of the week the provider is open (0 = Sunday ... 6 = Saturday). */
+  workDays?: number[];
+  /** Flexible / commission work: customers request without picking a date and time. */
+  flexible?: boolean;
 };
 
 export type ProviderOwner = {
@@ -374,6 +383,10 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         imageUrl,
         workStart: input.workStart ?? DEFAULT_WORK_START,
         workEnd: input.workEnd ?? DEFAULT_WORK_END,
+        workStartMin: input.workStartMin ?? (input.workStart ?? DEFAULT_WORK_START) * 60,
+        workEndMin: input.workEndMin ?? (input.workEnd ?? DEFAULT_WORK_END) * 60,
+        workDays: input.workDays ?? ALL_DAYS,
+        flexible: input.flexible === true,
       };
       // Try the shared database first so every customer can see it; fall back to this device only.
       let synced = false;
@@ -529,13 +542,17 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       if (!request || request.status !== 'Pending checkout' || !service) {
         throw new Error('This request is no longer available for checkout.');
       }
+      // Flexible (commission) services have no fixed date and time: the provider agrees the details with the customer afterwards.
+      const flexibleRequest = service.flexible === true && isFlexibleSlot(details.timeSlot);
       const selected = new Date(`${details.scheduledDate}T12:00:00`);
       const today = new Date();
       today.setHours(0, 0, 0, 0);
       const latest = new Date(today);
       latest.setDate(latest.getDate() + 90);
       latest.setHours(23, 59, 59, 999);
-      if (Number.isNaN(selected.getTime()) || selected <= today || selected > latest ||
+      if (flexibleRequest) {
+        if (Number.isNaN(selected.getTime()) || details.paymentMethod !== 'Pay after service') throw new Error('Could not place this request. Please try again.');
+      } else if (Number.isNaN(selected.getTime()) || selected <= today || selected > latest ||
           !getServiceSlots(service).includes(details.timeSlot) ||
           details.paymentMethod !== 'Pay after service') {
         throw new Error('Choose a valid date and time.');

@@ -1,5 +1,9 @@
 import React, { useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FormField } from '@/components/MarketplaceUI';
+import { StatusText } from '@/components/SettingsPage';
+import { useAuth } from '@/context/AuthContext';
+import { supabase } from '@/lib/supabase';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { ActionButton } from '@/components/MarketplaceUI';
@@ -7,6 +11,7 @@ import { SectionCard, SettingsPage } from '@/components/SettingsPage';
 
 // Set EXPO_PUBLIC_SUPPORT_EMAIL (in .env and in your host's environment) to show the contact button.
 const SUPPORT_EMAIL = process.env.EXPO_PUBLIC_SUPPORT_EMAIL ?? '';
+const SUPPORT_PHONE = process.env.EXPO_PUBLIC_SUPPORT_PHONE ?? '';
 
 const faqs = [
   {
@@ -22,12 +27,8 @@ const faqs = [
     answer: 'No payment is taken in the app. You pay the provider directly after the service is done.',
   },
   {
-    question: 'How do I change my service area?',
-    answer: 'Go to Account, then Address, and choose your area.',
-  },
-  {
     question: 'I forgot my password.',
-    answer: 'Password recovery is not available in the app yet. Please contact support and we will help you.',
+    answer: 'On the sign in page, tap "Forgot your password?". We email you a code, and once it is verified you can choose a new password.',
   },
 ];
 
@@ -35,6 +36,32 @@ export default function HelpScreen() {
   const colors = useColors();
   const [openIndex, setOpenIndex] = useState<number | null>(0);
   const [contactNote, setContactNote] = useState('');
+  const { session } = useAuth();
+  const [subject, setSubject] = useState('');
+  const [message, setMessage] = useState('');
+  const [ticketEmail, setTicketEmail] = useState(session?.user.email ?? '');
+  const [ticketPhone, setTicketPhone] = useState('');
+  const [sending, setSending] = useState(false);
+  const [ticketStatus, setTicketStatus] = useState<{ kind: 'error' | 'success'; message: string } | null>(null);
+
+  async function submitTicket() {
+    if (sending) return;
+    setTicketStatus(null);
+    if (!ticketEmail.includes('@')) return setTicketStatus({ kind: 'error', message: 'Enter an email so we can reply.' });
+    if (subject.trim().length < 3 || message.trim().length < 10) return setTicketStatus({ kind: 'error', message: 'Add a subject and describe the problem (at least a sentence).' });
+    setSending(true);
+    const { data, error } = await supabase.rpc('create_support_ticket', {
+      p_email: ticketEmail.trim(),
+      p_phone: ticketPhone.trim(),
+      p_subject: subject.trim(),
+      p_message: message.trim(),
+    });
+    setSending(false);
+    if (error) return setTicketStatus({ kind: 'error', message: 'Could not send your ticket. Please try again.' });
+    setSubject('');
+    setMessage('');
+    setTicketStatus({ kind: 'success', message: `Ticket #${data} received. We will reply to ${ticketEmail.trim()}.` });
+  }
 
   async function contactSupport() {
     setContactNote('');
@@ -71,18 +98,23 @@ export default function HelpScreen() {
         })}
       </SectionCard>
 
-      {SUPPORT_EMAIL ? (
-        <>
-      <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>STILL NEED HELP?</Text>
+      <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>CONTACT SUPPORT</Text>
       <SectionCard>
-        <Text style={[styles.answer, { color: colors.mutedForeground, marginTop: 0 }]}>
-          Send us a message at {SUPPORT_EMAIL} and we'll get back to you.
-        </Text>
+        {SUPPORT_EMAIL || SUPPORT_PHONE ? (
+          <Text style={[styles.answer, { color: colors.mutedForeground, marginTop: 0 }]}>
+            {SUPPORT_EMAIL ? `Email: ${SUPPORT_EMAIL}` : ''}{SUPPORT_EMAIL && SUPPORT_PHONE ? '\n' : ''}{SUPPORT_PHONE ? `Phone: ${SUPPORT_PHONE}` : ''}
+          </Text>
+        ) : null}
+        <Text style={[styles.answer, { color: colors.mutedForeground, marginTop: 0 }]}>Open a ticket and we will reply by email. You get a ticket number to quote.</Text>
+        <FormField label="Your email" value={ticketEmail} onChangeText={setTicketEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
+        <FormField label="Contact number (optional)" value={ticketPhone} onChangeText={setTicketPhone} placeholder="9XX XXX XXXX" keyboardType="phone-pad" />
+        <FormField label="Subject" value={subject} onChangeText={setSubject} placeholder="What do you need help with?" />
+        <FormField label="Message" value={message} onChangeText={setMessage} placeholder="Tell us what happened" multiline style={{ minHeight: 90 }} />
+        {ticketStatus ? <StatusText kind={ticketStatus.kind} message={ticketStatus.message} /> : null}
+        <ActionButton label={sending ? 'Sending...' : 'Submit ticket'} icon="send" onPress={() => { void submitTicket(); }} disabled={sending} />
+        {SUPPORT_EMAIL ? <ActionButton label="Email us instead" secondary icon="mail" onPress={() => { void contactSupport(); }} /> : null}
         {contactNote ? <Text accessibilityRole="alert" style={[styles.note, { color: colors.destructive }]}>{contactNote}</Text> : null}
-        <ActionButton label="Contact support" icon="mail" onPress={() => { void contactSupport(); }} />
       </SectionCard>
-        </>
-      ) : null}
     </SettingsPage>
   );
 }
