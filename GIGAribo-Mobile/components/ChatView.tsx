@@ -50,7 +50,7 @@ const statusText: Record<BookingStatus, string> = {
 export function ChatView({ bookingId, myId, onClose }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { confirmChatRequest, customServices } = useMarketplace();
+  const { confirmChatRequest, refreshBookings, customServices } = useMarketplace();
   // customServices is read so this screen re-renders when the shared service list refreshes.
   void customServices;
   const [booking, setBooking] = useState<Booking | null | undefined>(undefined);
@@ -115,6 +115,7 @@ export function ChatView({ bookingId, myId, onClose }: Props) {
     const rows = await fetchMessages(bookingId);
     setMessages((prev) => mergeMessages(prev ?? [], rows));
     loadBooking();
+    void refreshBookings();
   }
 
   async function confirm(message: ChatMessage) {

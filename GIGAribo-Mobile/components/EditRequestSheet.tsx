@@ -7,7 +7,7 @@ import { ActionButton, IconButton } from '@/components/MarketplaceUI';
 import { Calendar, dayId } from '@/components/RequestCheckout';
 import { fetchTakenSlots, type Booking } from '@/lib/remoteBookings';
 import type { ProposalInput } from '@/lib/remoteChat';
-import { formatCheckoutPrice, getServiceSlots, getWorkingDays, isFlexibleSlot, type Service } from '@/constants/marketplace';
+import { formatCheckoutPrice, getServiceSlots, getWorkingDays, isFlexibleSlot, isSlotPast, type Service } from '@/constants/marketplace';
 
 type Props = {
   booking: Booking;
@@ -64,8 +64,9 @@ export function EditRequestSheet({ booking, service, initial, onClose, onSend }:
   const slots = useMemo(() => getServiceSlots(service), [service]);
   const openDays = getWorkingDays(service);
   const isTaken = (day: string, slot: string) => taken.has(`${day}|${slot}`);
+  const isSlotUnavailable = (day: string, slot: string) => isTaken(day, slot) || isSlotPast(day, slot);
   // Commission (flexible) providers have no fixed hours, so no day is closed for them.
-  const isFullDay = (day: string) => (!flexible && !openDays.includes(new Date(`${day}T12:00:00`).getDay())) || slots.every((slot) => isTaken(day, slot));
+  const isFullDay = (day: string) => (!flexible && !openDays.includes(new Date(`${day}T12:00:00`).getDay())) || (!flexible && slots.every((slot) => isSlotUnavailable(day, slot)));
 
   const chosenTime = customTime.trim() || time;
   const amount = Number(price.replace(/[^0-9.]/g, ''));
@@ -76,6 +77,7 @@ export function EditRequestSheet({ booking, service, initial, onClose, onSend }:
     if (!chosenTime) return setError('Pick the time.');
     if (!Number.isFinite(amount) || amount <= 0) return setError('Enter the final price.');
     if (isTaken(date, chosenTime)) return setError('That time is already reserved. Pick another time.');
+    if (isSlotPast(date, chosenTime)) return setError('That time has already passed. Pick an upcoming time.');
     setBusy(true);
     setError('');
     try {
@@ -101,14 +103,15 @@ export function EditRequestSheet({ booking, service, initial, onClose, onSend }:
             </Text>
 
             <Text style={[styles.label, { color: colors.mutedForeground }]}>DATE</Text>
-            <Calendar selected={date} min={range.min} max={range.max} isFull={isFullDay} onSelect={(id) => { setDate(id); if (time && isTaken(id, time)) setTime(null); setError(''); }} />
+            <Calendar selected={date} min={range.min} max={range.max} isFull={isFullDay} onSelect={(id) => { setDate(id); if (time && isSlotUnavailable(id, time)) setTime(null); setError(''); }} />
 
             <Text style={[styles.label, { color: colors.mutedForeground }]}>{date ? `TIME ON ${dayLabel(date).toUpperCase()}` : 'PICK A DATE TO SEE TIMES'}</Text>
             <View style={styles.slots}>
               {slots.map((slot) => {
                 const reserved = date ? isTaken(date, slot) : false;
+                const passed = date ? !reserved && isSlotPast(date, slot) : false;
                 const chosen = !customTime.trim() && time === slot;
-                const disabled = !date || reserved;
+                const disabled = !date || reserved || passed;
                 return (
                   <Pressable
                     key={slot}
@@ -118,8 +121,8 @@ export function EditRequestSheet({ booking, service, initial, onClose, onSend }:
                     onPress={() => { setTime(slot); setCustomTime(''); setError(''); }}
                     style={[styles.slot, { backgroundColor: chosen ? colors.accent : colors.card, borderColor: chosen ? colors.primary : colors.border, opacity: disabled ? 0.5 : 1 }]}
                   >
-                    <Text style={{ color: chosen ? colors.primary : colors.foreground, fontSize: 13, fontWeight: '700', textDecorationLine: reserved ? 'line-through' : 'none' }}>{slot}</Text>
-                    <Text style={{ color: reserved ? colors.destructive : chosen ? colors.primary : colors.mutedForeground, fontSize: 10, fontWeight: '800' }}>{reserved ? 'Reserved' : chosen ? 'Selected' : 'Open'}</Text>
+                    <Text style={{ color: chosen ? colors.primary : colors.foreground, fontSize: 13, fontWeight: '700', textDecorationLine: reserved || passed ? 'line-through' : 'none' }}>{slot}</Text>
+                    <Text style={{ color: reserved ? colors.destructive : passed ? colors.mutedForeground : chosen ? colors.primary : colors.mutedForeground, fontSize: 10, fontWeight: '800' }}>{reserved ? 'Reserved' : passed ? 'Passed' : chosen ? 'Selected' : 'Open'}</Text>
                   </Pressable>
                 );
               })}

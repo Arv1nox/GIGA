@@ -6,7 +6,7 @@ import { Alert } from '@/lib/alert';
 import { useColors } from '@/hooks/useColors';
 import { useAuth } from '@/context/AuthContext';
 import { useMarketplace } from '@/context/MarketplaceContext';
-import { formatCheckoutPrice, formatPrice, getService, isFlexibleSlot } from '@/constants/marketplace';
+import { bookingSortTime, formatCheckoutPrice, formatPrice, getService, isFlexibleSlot } from '@/constants/marketplace';
 import { GIGA_COMMISSION_ACCOUNT, formatRate, receiptNumber, splitCommission } from '@/constants/commission';
 import type { Booking, BookingStatus } from '@/lib/remoteBookings';
 import { ActionButton, EmptyState, IconButton, Page, uiStyles } from '@/components/MarketplaceUI';
@@ -54,7 +54,7 @@ export default function BookingsScreen() {
 
   // Opening the list counts as reading the new bookings.
   useFocusEffect(useCallback(() => {
-    void refreshBookings().then(() => markBookingsSeen());
+    void refreshBookings().then((fresh) => markBookingsSeen(fresh));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []));
 
@@ -84,9 +84,20 @@ export default function BookingsScreen() {
     confirmed: bookings.filter((item) => item.status === 'confirmed').length,
     history: bookings.filter(isDone).length,
   };
-  const visible = filter === 'history'
+  const rawVisible = filter === 'history'
     ? bookings.filter(isDone)
     : filter === 'active' ? bookings.filter((item) => !isDone(item)) : bookings.filter((item) => item.status === filter);
+  // Active & upcoming bookings are ordered so new requests and soonest appointments appear first; history stays newest-first.
+  const visible = filter === 'history'
+    ? rawVisible
+    : [...rawVisible].sort((a, b) => {
+        if (filter === 'active' && a.status !== b.status) return a.status === 'new' ? -1 : 1;
+        const aFlex = isFlexibleSlot(a.timeSlot);
+        const bFlex = isFlexibleSlot(b.timeSlot);
+        if (aFlex !== bFlex) return aFlex ? -1 : 1;
+        if (aFlex && bFlex) return b.createdAt.localeCompare(a.createdAt);
+        return bookingSortTime(a.scheduledDate, a.timeSlot, a.createdAt) - bookingSortTime(b.scheduledDate, b.timeSlot, b.createdAt);
+      });
   const filters: { key: Filter; label: string }[] = [
     { key: 'active', label: 'Active' },
     { key: 'new', label: 'New' },

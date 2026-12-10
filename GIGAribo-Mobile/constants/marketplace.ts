@@ -115,6 +115,43 @@ export function getServiceSlots(service?: Pick<Service, 'workStart' | 'workEnd' 
   return slots;
 }
 
+/** Parses a formatted time like "8:00 AM" or "3:30 PM" into minutes after midnight, or null if not recognized. */
+export function parseSlotMinutes(slot?: string | null): number | null {
+  if (!slot || isFlexibleSlot(slot)) return null;
+  const match = String(slot).trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!match) return null;
+  const rawHour = Number(match[1]);
+  const minute = Number(match[2]);
+  const period = match[3].toUpperCase();
+  if (rawHour < 1 || rawHour > 12 || minute < 0 || minute > 59) return null;
+  const hour24 = (rawHour % 12) + (period === 'PM' ? 12 : 0);
+  return hour24 * 60 + minute;
+}
+
+/** True when a YYYY-MM-DD date + time slot is in the past (or starts within `minLeadMinutes` from now). */
+export function isSlotPast(date: string, slot: string, minLeadMinutes = 30, now = new Date()): boolean {
+  const parsed = new Date(`${date}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return true;
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (parsed < todayStart) return true;
+  if (parsed > todayStart) return false;
+  const slotMin = parseSlotMinutes(slot);
+  if (slotMin === null) return false;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  return slotMin <= nowMin + minLeadMinutes;
+}
+
+/** Sort key (epoch ms) for ordering upcoming bookings by soonest scheduled date & time first. */
+export function bookingSortTime(date: string, slot: string, fallbackIso?: string): number {
+  const base = new Date(`${String(date).slice(0, 10)}T00:00:00`).getTime();
+  if (!Number.isNaN(base)) {
+    const mins = parseSlotMinutes(slot);
+    return base + (mins ?? 0) * 60000;
+  }
+  const fallback = fallbackIso ? new Date(fallbackIso).getTime() : NaN;
+  return Number.isNaN(fallback) ? Number.MAX_SAFE_INTEGER : fallback;
+}
+
 export type Provider = {
   id: string;
   name: string;

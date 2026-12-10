@@ -110,6 +110,7 @@ export async function fetchProviderBookings(ownerId: string): Promise<Booking[]>
 
 export async function setRemoteBookingStatus(id: string, status: BookingStatus) {
   const { error } = await supabase.from('bookings').update({ status }).eq('id', id);
+  if (error?.code === '23505') throw new Error('SLOT_TAKEN');
   if (error) throw error;
 }
 
@@ -119,20 +120,34 @@ export async function markRemoteBookingsSeen(ids: string[]) {
   if (error) throw error;
 }
 
+/** Full bookings for the signed-in customer, newest first, so bookings stay synced across devices. */
+export async function fetchCustomerBookings(customerId: string): Promise<Booking[]> {
+  const { data, error } = await supabase
+    .from('bookings')
+    .select('*')
+    .eq('customer_id', customerId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return ((data ?? []) as BookingRow[]).map((row) => ({
+    ...rowToBooking(row),
+    scheduledDate: String(row.scheduled_date).slice(0, 10),
+    total: Number(row.total),
+  }));
+}
+
 /** What the customer's phone keeps in step with the shared booking: the provider's answer plus the agreed date, time, area and price. */
 export type CustomerBookingState = { id: string; status: BookingStatus; scheduledDate: string; timeSlot: string; serviceArea: string; total: number };
 
 /** The signed-in customer's own bookings, with the provider's current answer and the agreed details. */
 export async function fetchCustomerBookingStatuses(customerId: string): Promise<CustomerBookingState[]> {
-  const { data, error } = await supabase.from('bookings').select('id,status,scheduled_date,time_slot,service_area,total').eq('customer_id', customerId);
-  if (error) throw error;
-  return ((data ?? []) as Pick<BookingRow, 'id' | 'status' | 'scheduled_date' | 'time_slot' | 'service_area' | 'total'>[]).map((row) => ({
+  const list = await fetchCustomerBookings(customerId);
+  return list.map((row) => ({
     id: row.id,
     status: row.status,
-    scheduledDate: String(row.scheduled_date).slice(0, 10),
-    timeSlot: row.time_slot,
-    serviceArea: row.service_area,
-    total: Number(row.total),
+    scheduledDate: row.scheduledDate,
+    timeSlot: row.timeSlot,
+    serviceArea: row.serviceArea,
+    total: row.total,
   }));
 }
 
@@ -143,11 +158,11 @@ export async function fetchBooking(id: string): Promise<Booking | null> {
   return data ? rowToBooking(data as BookingRow) : null;
 }
 
-/** Calls `onChange` whenever one of this customer's bookings changes (e.g. the provider accepts it). */
+/** Calls `onChange` whenever one of this customer's bookings is created or updated. */
 export function subscribeToCustomerBookings(customerId: string, onChange: () => void) {
   const channel = supabase
     .channel(`my-bookings-${customerId}`)
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'bookings', filter: `customer_id=eq.${customerId}` }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings', filter: `customer_id=eq.${customerId}` }, onChange)
     .subscribe();
   return () => {
     void supabase.removeChannel(channel);

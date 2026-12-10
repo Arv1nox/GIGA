@@ -9,7 +9,9 @@ import {
   DEFAULT_WORK_END,
   DEFAULT_WORK_START,
   getServiceSlots,
+  getWorkingDays,
   isFlexibleSlot,
+  isSlotPast,
   FLEXIBLE_SLOT,
   type CheckoutDetails,
   type Profile,
@@ -20,7 +22,7 @@ import { useAuth } from '@/context/AuthContext';
 import { deleteRemoteService, fetchRemoteServices, insertRemoteService, updateRemoteService, uploadServiceImage } from '@/lib/remoteServices';
 import {
   cancelRemoteBooking,
-  fetchCustomerBookingStatuses,
+  fetchCustomerBookings,
   fetchProviderBookings,
   insertRemoteBooking,
   markRemoteBookingsSeen,
@@ -95,12 +97,14 @@ type MarketplaceContextValue = MarketplaceState & {
   requestAlert: { id: string; requestId: string; status: 'confirmed' | 'completed' | 'declined' | 'proposal'; serviceTitle: string; provider: string } | null;
   /** Request ids (customer side) where the provider sent a finalized request that waits for the customer to confirm. */
   awaitingConfirmation: string[];
-  refreshBookings: () => Promise<void>;
-  markBookingsSeen: () => Promise<void>;
+  refreshBookings: () => Promise<Booking[]>;
+  markBookingsSeen: (list?: Booking[]) => Promise<void>;
   updateBookingStatus: (bookingId: string, status: BookingStatus) => Promise<void>;
   setLocation: (location: string) => void;
   toggleFavorite: (serviceId: string) => void;
   addRequest: (serviceId: string, serviceArea?: string) => Promise<string>;
+  /** Books a service in one step with a chosen date & time slot (or flexible slot), syncing directly to Supabase. */
+  bookServiceDirectly: (serviceId: string, serviceArea: string | undefined, details: CheckoutDetails) => Promise<ServiceRequest>;
   /** Starts (or reopens) a chat with the provider about a service. The customer's preferred date and time go in as the first message. */
   startChatRequest: (serviceId: string, serviceArea: string | undefined, firstMessage: string) => Promise<{ requestId: string; reused: boolean; messageSent: boolean }>;
   /** Customer confirms the finalized request the provider sent in the chat. */
@@ -139,6 +143,36 @@ async function resolveImage(image: string | null | undefined, ownerId: string, m
     return await uploadServiceImage(image, ownerId, mimeType);
   } catch {
     return image;
+  }
+}
+
+/** Validates a customer's selected date and time against the service's working schedule and current time. */
+function validateSchedule(service: Service, details: CheckoutDetails) {
+  const flexibleRequest = service.flexible === true && isFlexibleSlot(details.timeSlot);
+  const selected = new Date(`${details.scheduledDate}T12:00:00`);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const latest = new Date(today);
+  latest.setDate(latest.getDate() + 90);
+  latest.setHours(23, 59, 59, 999);
+  if (flexibleRequest) {
+    if (Number.isNaN(selected.getTime()) || details.paymentMethod !== 'Pay after service') {
+      throw new Error('Could not place this request. Please try again.');
+    }
+    return;
+  }
+  if (
+    Number.isNaN(selected.getTime()) ||
+    selected < today ||
+    selected > latest ||
+    !getWorkingDays(service).includes(selected.getDay()) ||
+    !getServiceSlots(service).includes(details.timeSlot) ||
+    details.paymentMethod !== 'Pay after service'
+  ) {
+    throw new Error('Choose a valid date and time.');
+  }
+  if (isSlotPast(details.scheduledDate, details.timeSlot)) {
+    throw new Error('That time has already passed. Please pick an upcoming time.');
   }
 }
 
@@ -189,6 +223,8 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   const { session, isProvider } = useAuth();
   const sessionUser = session?.user.id ?? null;
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const bookingsRef = useRef<Booking[]>(bookings);
+  bookingsRef.current = bookings;
   const [bookingAlert, setBookingAlert] = useState<MarketplaceContextValue['bookingAlert']>(null);
   const knownBookingIds = useRef<Set<string> | null>(null);
   const [requestAlert, setRequestAlert] = useState<MarketplaceContextValue['requestAlert']>(null);
@@ -297,23 +333,24 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     };
   }, [isProvider, sessionUser]);
 
-  // Customers: when a provider answers a booking, update the matching request and tell the customer.
+  // Customers: hydrate bookings from Supabase across devices and announce provider answers.
   useEffect(() => {
     if (!hydrated || !sessionUser) return;
     let active = true;
     const check = () => {
-      fetchCustomerBookingStatuses(sessionUser)
+      fetchCustomerBookings(sessionUser)
         .then((remote) => {
           if (!active) return;
           const current = stateRef.current;
           const remoteById = new Map(remote.map((item) => [item.id, item]));
+          const localIds = new Set(current.requests.map((item) => item.id));
           let announce = null as MarketplaceContextValue['requestAlert'];
           let changed = false as boolean;
-          const requests = current.requests.map((request) => {
+          const updatedLocal = current.requests.map((request) => {
             const booking = remoteById.get(request.id);
             if (!request.providerNotified || !booking) return request;
             let updated = request;
-            // The provider and customer agreed new details in the chat: keep this device's copy in step.
+            // Keep this device's copy in step with the shared booking (agreed date, time, area and price).
             const details = request.checkout;
             if (details && (details.scheduledDate !== booking.scheduledDate || details.timeSlot !== booking.timeSlot || details.total !== booking.total || (booking.serviceArea && request.serviceArea !== booking.serviceArea))) {
               changed = true;
@@ -324,7 +361,8 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
               };
             }
             const answer = booking.status;
-            if (answer === (request.providerStatus ?? 'new')) return updated;
+            const nextStatus = answer === 'cancelled' ? 'Cancelled' as const : updated.status;
+            if (answer === (request.providerStatus ?? 'new') && nextStatus === updated.status) return updated;
             changed = true;
             if (answer === 'confirmed' || answer === 'completed' || answer === 'declined') {
               const service = getService(request.serviceId);
@@ -332,12 +370,34 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
               // Tell them about the most important change: a fresh accept or decline beats a later "completed".
               // Confirming a request in the chat is their own action, so it gets no pop-up.
               if (!mine && (!announce || answer !== 'completed')) {
-                announce = { id: `${request.id}-${answer}`, requestId: request.id, status: answer, serviceTitle: service?.title ?? 'your service', provider: service?.provider ?? 'The provider' };
+                announce = { id: `${request.id}-${answer}`, requestId: request.id, status: answer, serviceTitle: service?.title ?? booking.serviceTitle ?? 'your service', provider: service?.provider ?? booking.providerName ?? 'The provider' };
               }
             }
-            return { ...updated, providerStatus: answer };
+            return { ...updated, status: nextStatus, providerStatus: answer };
           });
+          // Hydrate any remote bookings that don't exist in local storage yet (e.g. booked from another device or after clearing cache).
+          const missingFromLocal: ServiceRequest[] = [];
+          for (const booking of remote) {
+            if (localIds.has(booking.id)) continue;
+            changed = true;
+            missingFromLocal.push({
+              id: booking.id,
+              serviceId: booking.serviceId,
+              serviceArea: booking.serviceArea || undefined,
+              createdAt: booking.createdAt,
+              status: booking.status === 'cancelled' ? 'Cancelled' : 'Placed',
+              checkout: {
+                scheduledDate: booking.scheduledDate,
+                timeSlot: booking.timeSlot,
+                paymentMethod: 'Pay after service',
+                total: booking.total,
+              },
+              providerNotified: true,
+              providerStatus: booking.status,
+            });
+          }
           if (!changed) return;
+          const requests = [...missingFromLocal, ...updatedLocal].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
           const next = { ...current, requests };
           stateRef.current = next;
           setState(next);
@@ -520,19 +580,27 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     requestAlert,
     awaitingConfirmation,
     refreshBookings: async () => {
-      if (!sessionUser) return;
+      if (!sessionUser) return [];
       try {
         const list = await fetchProviderBookings(sessionUser);
         knownBookingIds.current = new Set(list.map((item) => item.id));
+        bookingsRef.current = list;
         setBookings(list);
+        return list;
       } catch {
         // table not set up yet or offline: keep what we have
+        return bookingsRef.current;
       }
     },
-    markBookingsSeen: async () => {
-      const ids = bookings.filter((item) => !item.seen).map((item) => item.id);
+    markBookingsSeen: async (list) => {
+      const source = list ?? bookingsRef.current;
+      const ids = source.filter((item) => !item.seen).map((item) => item.id);
       if (ids.length === 0) return;
-      setBookings((previous) => previous.map((item) => (ids.includes(item.id) ? { ...item, seen: true } : item)));
+      setBookings((previous) => {
+        const updated = previous.map((item) => (ids.includes(item.id) ? { ...item, seen: true } : item));
+        bookingsRef.current = updated;
+        return updated;
+      });
       try {
         await markRemoteBookingsSeen(ids);
       } catch {
@@ -540,12 +608,34 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       }
     },
     updateBookingStatus: async (bookingId, status) => {
-      const before = bookings;
-      setBookings((previous) => previous.map((item) => (item.id === bookingId ? { ...item, status } : item)));
+      const before = bookingsRef.current;
+      const target = before.find((item) => item.id === bookingId);
+      if (status === 'confirmed' && target && !isFlexibleSlot(target.timeSlot)) {
+        const conflict = before.find(
+          (item) =>
+            item.id !== bookingId &&
+            item.status === 'confirmed' &&
+            !isFlexibleSlot(item.timeSlot) &&
+            item.scheduledDate === target.scheduledDate &&
+            item.timeSlot === target.timeSlot,
+        );
+        if (conflict) {
+          throw new Error(`You already accepted "${conflict.serviceTitle}" for ${conflict.customerName} at that date and time.`);
+        }
+      }
+      setBookings((previous) => {
+        const updated = previous.map((item) => (item.id === bookingId ? { ...item, status } : item));
+        bookingsRef.current = updated;
+        return updated;
+      });
       try {
         await setRemoteBookingStatus(bookingId, status);
-      } catch {
+      } catch (err) {
+        bookingsRef.current = before;
         setBookings(before);
+        if (err instanceof Error && err.message === 'SLOT_TAKEN') {
+          throw new Error('That date and time is already reserved by another confirmed booking.');
+        }
         throw new Error('Could not update this booking. Check your connection and try again.');
       }
     },
@@ -570,10 +660,79 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       setState(next);
       return request.id;
     },
+    bookServiceDirectly: async (serviceId, serviceArea, details) => {
+      const service = getService(serviceId);
+      if (!service) throw new Error('Service not found.');
+      if (!session) throw new Error('Sign in to book this service.');
+      if (service.ownerId && service.ownerId === session.user.id) {
+        throw new Error('You cannot book your own service.');
+      }
+      validateSchedule(service, details);
+      const total = service.price;
+      const isFlexible = isFlexibleSlot(details.timeSlot);
+      if (!isFlexible) {
+        const slotTaken = stateRef.current.requests.some(
+          (item) =>
+            item.serviceId === service.id &&
+            item.status === 'Placed' &&
+            item.checkout?.scheduledDate === details.scheduledDate &&
+            item.checkout?.timeSlot === details.timeSlot &&
+            item.providerStatus !== 'declined' &&
+            item.providerStatus !== 'cancelled',
+        );
+        if (slotTaken) throw new Error('That time is already reserved. Please pick another time.');
+      }
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const finalSlot = isFlexible ? `${FLEXIBLE_SLOT} ${id}` : details.timeSlot;
+      const resolvedArea = serviceArea ?? service.area;
+      let providerNotified = false;
+      if (service.ownerId) {
+        const meta = session.user.user_metadata ?? {};
+        const savedName = stateRef.current.profile.name && stateRef.current.profile.name !== 'Guest' ? stateRef.current.profile.name : '';
+        try {
+          await insertRemoteBooking({
+            id,
+            serviceId: service.id,
+            serviceTitle: service.title,
+            providerName: service.provider,
+            ownerId: service.ownerId,
+            customerName: savedName || String(meta.full_name ?? meta.name ?? '').trim() || session.user.email || 'Customer',
+            customerPhone: stateRef.current.profile.phone || String(meta.phone ?? meta.phone_number ?? ''),
+            serviceArea: resolvedArea,
+            scheduledDate: details.scheduledDate,
+            timeSlot: finalSlot,
+            paymentMethod: details.paymentMethod,
+            total,
+          });
+          providerNotified = true;
+        } catch (error) {
+          if (error instanceof Error && error.message === 'SLOT_TAKEN') {
+            throw new Error('That time was just reserved by someone else. Please pick another time.');
+          }
+          throw new Error('Could not send your booking to the provider. Check your connection and try again.');
+        }
+      }
+      const request: ServiceRequest = {
+        id,
+        serviceId: service.id,
+        serviceArea: resolvedArea,
+        createdAt: new Date().toISOString(),
+        status: 'Placed',
+        checkout: { ...details, timeSlot: finalSlot, total },
+        providerNotified,
+        providerStatus: providerNotified ? 'new' : undefined,
+      };
+      const next: MarketplaceState = { ...stateRef.current, requests: [request, ...stateRef.current.requests] };
+      stateRef.current = next;
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      setState(next);
+      return request;
+    },
     startChatRequest: async (serviceId, serviceArea, firstMessage) => {
       const service = getService(serviceId);
       if (!service) throw new Error('Service not found.');
       if (!session || !service.ownerId) throw new Error('This provider cannot be reached in chat yet.');
+      if (service.ownerId === session.user.id) throw new Error('You cannot book your own service.');
       const text = firstMessage.trim();
       // One open chat per service: pick up where the customer left off instead of starting another.
       const existing = state.requests.find((item) => item.serviceId === serviceId && item.status === 'Placed' && item.providerNotified &&
@@ -604,8 +763,8 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           serviceTitle: service.title,
           providerName: service.provider,
           ownerId: service.ownerId,
-          customerName: savedName || String(meta.name ?? '').trim() || session.user.email || 'Customer',
-          customerPhone: state.profile.phone || String(meta.phone ?? ''),
+          customerName: savedName || String(meta.full_name ?? meta.name ?? '').trim() || session.user.email || 'Customer',
+          customerPhone: state.profile.phone || String(meta.phone ?? meta.phone_number ?? ''),
           serviceArea: serviceArea ?? service.area,
           ...details,
           total: service.price,
@@ -656,37 +815,28 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       setState(next);
     },
     checkoutRequest: async (requestId, details) => {
-      const request = state.requests.find((item) => item.id === requestId);
+      const request = stateRef.current.requests.find((item) => item.id === requestId);
       const service = getService(request?.serviceId);
       if (!request || request.status !== 'Pending checkout' || !service) {
         throw new Error('This request is no longer available for checkout.');
       }
-      // Flexible (commission) services have no fixed date and time: the provider agrees the details with the customer afterwards.
-      const flexibleRequest = service.flexible === true && isFlexibleSlot(details.timeSlot);
-      const selected = new Date(`${details.scheduledDate}T12:00:00`);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      const latest = new Date(today);
-      latest.setDate(latest.getDate() + 90);
-      latest.setHours(23, 59, 59, 999);
-      if (flexibleRequest) {
-        if (Number.isNaN(selected.getTime()) || details.paymentMethod !== 'Pay after service') throw new Error('Could not place this request. Please try again.');
-      } else if (Number.isNaN(selected.getTime()) || selected <= today || selected > latest ||
-          !getServiceSlots(service).includes(details.timeSlot) ||
-          details.paymentMethod !== 'Pay after service') {
-        throw new Error('Choose a valid date and time.');
+      if (session && service.ownerId && service.ownerId === session.user.id) {
+        throw new Error('You cannot book your own service.');
       }
+      validateSchedule(service, details);
       const total = service.price;
       // A date and time that someone already booked is reserved for them (until the provider declines or cancels it).
-      const slotTaken = state.requests.some((item) => item.id !== requestId && item.serviceId === service.id && item.status === 'Placed' &&
-        item.checkout?.scheduledDate === details.scheduledDate && item.checkout?.timeSlot === details.timeSlot &&
-        item.providerStatus !== 'declined' && item.providerStatus !== 'cancelled');
-      if (slotTaken) throw new Error('That time is already reserved. Please pick another time.');
+      if (!isFlexibleSlot(details.timeSlot)) {
+        const slotTaken = stateRef.current.requests.some((item) => item.id !== requestId && item.serviceId === service.id && item.status === 'Placed' &&
+          item.checkout?.scheduledDate === details.scheduledDate && item.checkout?.timeSlot === details.timeSlot &&
+          item.providerStatus !== 'declined' && item.providerStatus !== 'cancelled');
+        if (slotTaken) throw new Error('That time is already reserved. Please pick another time.');
+      }
       // Tell the provider: send the booking to the shared database (only for services providers added in the app).
       let providerNotified = false;
       if (service.ownerId && session) {
         const meta = session.user.user_metadata ?? {};
-        const savedName = state.profile.name && state.profile.name !== 'Guest' ? state.profile.name : '';
+        const savedName = stateRef.current.profile.name && stateRef.current.profile.name !== 'Guest' ? stateRef.current.profile.name : '';
         try {
           await insertRemoteBooking({
             id: request.id,
@@ -694,8 +844,8 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
             serviceTitle: service.title,
             providerName: service.provider,
             ownerId: service.ownerId,
-            customerName: savedName || String(meta.name ?? '').trim() || session.user.email || 'Customer',
-            customerPhone: state.profile.phone || String(meta.phone ?? ''),
+            customerName: savedName || String(meta.full_name ?? meta.name ?? '').trim() || session.user.email || 'Customer',
+            customerPhone: stateRef.current.profile.phone || String(meta.phone ?? meta.phone_number ?? ''),
             serviceArea: request.serviceArea ?? service.area,
             scheduledDate: details.scheduledDate,
             timeSlot: details.timeSlot,
@@ -705,20 +855,21 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           providerNotified = true;
         } catch (error) {
           if (error instanceof Error && error.message === 'SLOT_TAKEN') throw new Error('That time was just reserved by someone else. Please pick another time.');
-          providerNotified = false;
+          throw new Error('Could not send your booking to the provider. Check your connection and try again.');
         }
       }
       const next: MarketplaceState = {
-        ...state,
-        requests: state.requests.map((item) => item.id === requestId
+        ...stateRef.current,
+        requests: stateRef.current.requests.map((item) => item.id === requestId
           ? { ...item, status: 'Placed', checkout: { ...details, total }, providerNotified, providerStatus: providerNotified ? 'new' as const : undefined }
           : item),
       };
+      stateRef.current = next;
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       setState(next);
     },
     cancelRequest: async (requestId) => {
-      const request = state.requests.find((item) => item.id === requestId);
+      const request = stateRef.current.requests.find((item) => item.id === requestId);
       if (!request || request.status !== 'Placed') {
         throw new Error('Only placed requests can be cancelled.');
       }
@@ -726,13 +877,16 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         try {
           await cancelRemoteBooking(requestId);
         } catch {
-          // the request is still cancelled on this device
+          throw new Error('Could not cancel with the provider. Check your connection and try again.');
         }
       }
       const next: MarketplaceState = {
-        ...state,
-        requests: state.requests.map((item) => item.id === requestId ? { ...item, status: 'Cancelled' } : item),
+        ...stateRef.current,
+        requests: stateRef.current.requests.map((item) => item.id === requestId
+          ? { ...item, status: 'Cancelled', providerStatus: item.providerNotified ? 'cancelled' : item.providerStatus }
+          : item),
       };
+      stateRef.current = next;
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       setState(next);
     },

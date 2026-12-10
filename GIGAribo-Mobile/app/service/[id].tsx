@@ -6,21 +6,24 @@ import { Alert } from '@/lib/alert';
 import { useColors } from '@/hooks/useColors';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { useAuth } from '@/context/AuthContext';
-import { categories, formatPrice, getProvider, getService } from '@/constants/marketplace';
+import { categories, formatPrice, getProvider, getService, type CheckoutDetails, type ServiceRequest } from '@/constants/marketplace';
 import { ActionButton, HeartButton, IconButton, Page, ServiceImage, uiStyles } from '@/components/MarketplaceUI';
+import { RequestCheckout } from '@/components/RequestCheckout';
 import { ServiceReviewsModal } from '@/components/ServiceReviewsModal';
 import { StartChatSheet } from '@/components/StartChatSheet';
 
 export default function ServiceDetailScreen() {
   const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { favorites, toggleFavorite, startChatRequest, hydrated, customServices } = useMarketplace();
+  const { favorites, toggleFavorite, bookServiceDirectly, startChatRequest, hydrated, customServices } = useMarketplace();
   // customServices is read so this screen re-renders when the shared list refreshes.
   void customServices;
   const { session } = useAuth();
   const service = getService(id);
   const [area, setArea] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [bookingMode, setBookingMode] = useState<'checkout' | 'success' | null>(null);
+  const [placedRequest, setPlacedRequest] = useState<ServiceRequest | null>(null);
   const [reviewsOpen, setReviewsOpen] = useState(false);
 
   // Fall back to the home tab when there is nothing to go back to (e.g. page reloaded on web).
@@ -55,8 +58,12 @@ export default function ServiceDetailScreen() {
   const isOwner = Boolean(session && service.ownerId && service.ownerId === session.user.id);
   const chosenArea = area ?? (service.serviceAreas.length === 1 ? service.serviceAreas[0] : null);
 
-  function openChat() {
+  function openBooking() {
     if (!service) return;
+    if (isOwner) {
+      Alert.alert('Your own service', 'You cannot book your own listing. Use Edit service to update it.');
+      return;
+    }
     if (!chosenArea) {
       Alert.alert('Choose an area', 'Pick the barangay or town where you need this service.');
       return;
@@ -66,10 +73,22 @@ export default function ServiceDetailScreen() {
       return;
     }
     if (!service.ownerId || service.synced === false) {
-      Alert.alert('Provider not reachable yet', 'This provider\'s listing is not online yet, so chat is not available.');
+      Alert.alert('Provider not reachable yet', 'This provider\'s listing is not online yet, so booking is not available.');
       return;
     }
-    setChatOpen(true);
+    if (service.flexible) {
+      setChatOpen(true);
+    } else {
+      setPlacedRequest(null);
+      setBookingMode('checkout');
+    }
+  }
+
+  async function placeDirectBooking(details: CheckoutDetails) {
+    if (!service) return;
+    const created = await bookServiceDirectly(service.id, chosenArea ?? undefined, details);
+    setPlacedRequest(created);
+    setBookingMode('success');
   }
 
   async function startChat(firstMessage: string) {
@@ -79,6 +98,14 @@ export default function ServiceDetailScreen() {
     if (!messageSent && firstMessage.trim()) Alert.alert('Message not sent', 'The chat is open, but your first message did not go through. Please send it again.');
     router.push({ pathname: '/chat/[id]', params: { id: requestId } });
   }
+
+  const draftRequest: ServiceRequest = placedRequest ?? {
+    id: 'draft',
+    serviceId: service.id,
+    serviceArea: chosenArea ?? undefined,
+    createdAt: new Date().toISOString(),
+    status: 'Pending checkout',
+  };
 
   return (
     <Page>
@@ -181,16 +208,34 @@ export default function ServiceDetailScreen() {
 
         <View style={{ marginTop: 24 }}>
           <ActionButton
-            label="Chat with provider"
-            icon="message-circle"
-            disabled={paused}
-            onPress={openChat}
+            label={service.flexible ? 'Chat with provider' : 'Book service'}
+            icon={service.flexible ? 'message-circle' : 'calendar'}
+            disabled={paused || isOwner}
+            onPress={openBooking}
           />
           <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 10 }}>
-            Tell the provider when you want it done. They will send you the final date, time and price to confirm.
+            {service.flexible
+              ? 'Tell the provider when you want it done. They will send you the final date, time and price to confirm.'
+              : 'Pick an available date and time. The provider will confirm your booking and you pay after the service.'}
           </Text>
         </View>
       </ScrollView>
+      {bookingMode ? (
+        <RequestCheckout
+          request={draftRequest}
+          service={service}
+          mode={bookingMode}
+          onClose={() => {
+            const wasSuccess = bookingMode === 'success';
+            setBookingMode(null);
+            if (wasSuccess) router.push({ pathname: '/(tabs)/requests', params: { tab: 'pending' } });
+          }}
+          onBackHome={() => { setBookingMode(null); router.push('/(tabs)/shop'); }}
+          onPlace={placeDirectBooking}
+          onCancel={async () => { setBookingMode(null); }}
+          onRemove={async () => { setBookingMode(null); }}
+        />
+      ) : null}
       {chatOpen ? <StartChatSheet service={service} area={chosenArea} onClose={() => setChatOpen(false)} onStart={startChat} /> : null}
       {reviewsOpen ? (
         <ServiceReviewsModal

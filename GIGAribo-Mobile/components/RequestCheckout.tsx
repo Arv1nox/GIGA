@@ -6,7 +6,7 @@ import { useColors } from '@/hooks/useColors';
 import { ActionButton, IconButton } from '@/components/MarketplaceUI';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { fetchTakenSlots } from '@/lib/remoteBookings';
-import { formatCheckoutPrice, FLEXIBLE_SLOT, isFlexibleSlot, formatTime, formatWorkingDays, getServiceSlots, getWorkingDays, getWorkingHours, type CheckoutDetails, type Service, type ServiceRequest } from '@/constants/marketplace';
+import { formatCheckoutPrice, FLEXIBLE_SLOT, isFlexibleSlot, isSlotPast, formatTime, formatWorkingDays, getServiceSlots, getWorkingDays, getWorkingHours, type CheckoutDetails, type Service, type ServiceRequest } from '@/constants/marketplace';
 
 type Mode = 'checkout' | 'success' | 'cancelConfirm' | 'removeConfirm' | 'cancelled';
 type Section = 'schedule' | null;
@@ -100,14 +100,14 @@ const calendarStyles = StyleSheet.create({
 export function RequestCheckout({ request, service, mode, onClose, onBackHome, onPlace, onCancel, onRemove }: Props) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const [section, setSection] = useState<Section>(null);
+  const [section, setSection] = useState<Section>('schedule');
   const [date, setDate] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
   // Customers pay the provider directly after the service; no online payment is taken.
   const payment: CheckoutDetails['paymentMethod'] = 'Pay after service';
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  // Bookings open from tomorrow up to about 3 months ahead.
+  // Bookings open from today (remaining future slots) up to 3 months ahead.
   const range = useMemo(() => {
     const idFor = (offset: number) => {
       const day = new Date();
@@ -115,7 +115,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
       day.setDate(day.getDate() + offset);
       return dayId(day.getFullYear(), day.getMonth(), day.getDate());
     };
-    return { min: idFor(1), max: idFor(90) };
+    return { min: idFor(0), max: idFor(90), idFor };
   }, []);
   // Flexible (commission) services have no fixed date or time to pick.
   const flexible = service.flexible === true;
@@ -148,7 +148,21 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
   // Days the provider is closed are greyed out in the calendar, just like fully booked days.
   const openDays = getWorkingDays(service);
   const isClosedDay = (day: string) => !openDays.includes(new Date(`${day}T12:00:00`).getDay());
-  const isFullDay = (day: string) => isClosedDay(day) || timeSlots.every((slot) => isTaken(day, slot));
+  const isSlotUnavailable = (day: string, slot: string) => isTaken(day, slot) || isSlotPast(day, slot);
+  const isFullDay = (day: string) => isClosedDay(day) || timeSlots.every((slot) => isSlotUnavailable(day, slot));
+
+  // Auto-select the soonest open day so the customer can pick a time and book in two taps.
+  useEffect(() => {
+    if (flexible || mode !== 'checkout' || date) return;
+    for (let offset = 0; offset <= 14; offset++) {
+      const candidate = range.idFor(offset);
+      if (!isFullDay(candidate)) {
+        setDate(candidate);
+        break;
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flexible, mode, remoteTaken]);
   const resultDate = request.checkout
     ? new Date(`${request.checkout.scheduledDate}T12:00:00`).toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })
     : selectedDate;
@@ -178,12 +192,12 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       if (message.startsWith('That time')) {
-        // Someone else got that slot first: free the choice and refresh what is taken.
+        // Someone else got that slot first (or it just passed): free the choice and refresh what is taken.
         setError(message);
         setTime(null);
         loadTaken();
       } else {
-        setError('Could not save your request. Please try again.');
+        setError(message || 'Could not save your request. Please try again.');
       }
     } finally {
       setSubmitting(false);
@@ -257,15 +271,16 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
               {section === 'schedule' ? (
                 <View style={styles.optionContent}>
                   <Text style={[styles.optionLabel, { color: colors.mutedForeground }]}>PICK A DATE</Text>
-                  <Calendar selected={date} min={range.min} max={range.max} isFull={isFullDay} onSelect={(id) => { setDate(id); if (time && isTaken(id, time)) setTime(null); setError(''); }} />
+                  <Calendar selected={date} min={range.min} max={range.max} isFull={isFullDay} onSelect={(id) => { setDate(id); if (time && isSlotUnavailable(id, time)) setTime(null); setError(''); }} />
                   <Text style={[styles.calendarNote, { color: colors.mutedForeground }]}>Greyed-out days are fully booked, closed or not open yet.</Text>
                   <Text style={[styles.calendarNote, { color: colors.mutedForeground }]}>Open {formatWorkingDays(openDays)}, {formatTime(hours.start)} to {formatTime(hours.end)}</Text>
                   <Text style={[styles.optionLabel, { color: colors.mutedForeground }]}>{date ? `TIMES ON ${selectedDate?.toUpperCase()}` : 'PICK A DATE TO SEE TIMES'}</Text>
                   <View style={styles.schedule}>
                     {timeSlots.map((slot) => {
                       const reserved = date ? isTaken(date, slot) : false;
+                      const passed = date ? !reserved && isSlotPast(date, slot) : false;
                       const chosen = time === slot;
-                      const disabled = !date || reserved;
+                      const disabled = !date || reserved || passed;
                       return (
                         <Pressable
                           key={slot}
@@ -275,8 +290,8 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
                           onPress={() => { setTime(slot); setError(''); }}
                           style={[styles.slotRow, { backgroundColor: chosen ? colors.accent : colors.card, borderColor: chosen ? colors.primary : colors.border, opacity: disabled ? 0.5 : 1 }]}
                         >
-                          <Text style={[styles.slotTime, { color: chosen ? colors.primary : colors.foreground }, reserved && { textDecorationLine: 'line-through' }]}>{slot}</Text>
-                          <Text style={[styles.slotStatus, { color: reserved ? colors.destructive : chosen ? colors.primary : colors.mutedForeground }]}>{reserved ? 'Reserved' : chosen ? 'Selected' : 'Available'}</Text>
+                          <Text style={[styles.slotTime, { color: chosen ? colors.primary : colors.foreground }, (reserved || passed) && { textDecorationLine: 'line-through' }]}>{slot}</Text>
+                          <Text style={[styles.slotStatus, { color: reserved ? colors.destructive : passed ? colors.mutedForeground : chosen ? colors.primary : colors.mutedForeground }]}>{reserved ? 'Reserved' : passed ? 'Passed' : chosen ? 'Selected' : 'Available'}</Text>
                         </Pressable>
                       );
                     })}
