@@ -83,12 +83,6 @@ GIGAribo-Mobile/
   assets/       Images and logos
 ```
 
-## Demo notes
-
-- Services, ratings, reviews and prices are sample content.
-- Requests, favourites, checkout choices and profile details are saved locally on the device or browser.
-- No provider booking or real payment processing is connected. Checkout is a preview.
-
 ## Logo files
 
 - `assets/images/logo.png`: full logo shown on the loading screen
