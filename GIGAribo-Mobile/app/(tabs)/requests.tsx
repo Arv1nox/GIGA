@@ -9,6 +9,9 @@ import { getService, formatPrice, isFlexibleSlot, type ServiceRequest } from '@/
 import { ActionButton, EmptyState, IconButton, Page, ServiceImage, uiStyles } from '@/components/MarketplaceUI';
 import { RequestCheckout } from '@/components/RequestCheckout';
 import { RateServiceModal } from '@/components/RateServiceModal';
+import { ReceiptModal, receiptFromRequest } from '@/components/ReceiptModal';
+import { PaymentQrModal } from '@/components/PaymentQrModal';
+import { receiptNumber } from '@/constants/commission';
 import { MyServicesView } from '@/app/my-services';
 
 type View_ = 'pending' | 'active' | 'history';
@@ -34,7 +37,7 @@ export default function RequestsTab() {
 
 function CustomerRequestsScreen() {
   const colors = useColors();
-  const { requests, removeRequest, removeRequests, checkoutRequest, cancelRequest, hydrated, myRatings, rateRequest, awaitingConfirmation } = useMarketplace();
+  const { requests, removeRequest, removeRequests, checkoutRequest, cancelRequest, hydrated, myRatings, rateRequest, awaitingConfirmation, profile } = useMarketplace();
   const { session, loading: authLoading } = useAuth();
   const params = useLocalSearchParams<{ tab?: string; checkout?: string; rate?: string; t?: string }>();
   const [view, setView] = useState<View_>(params.tab === 'history' ? 'history' : params.tab === 'active' ? 'active' : 'pending');
@@ -59,6 +62,9 @@ function CustomerRequestsScreen() {
   const pendingRequests = requests.filter((request) => !isPastRequest(request) && !isActiveRequest(request));
   const shown = view === 'history' ? pastRequests : view === 'active' ? activeRequests : pendingRequests;
   const [ratingId, setRatingId] = useState<string | null>(null);
+  // The receipt being shown (completed jobs) and the request whose provider QR is open (accepted jobs).
+  const [receiptId, setReceiptId] = useState<string | null>(null);
+  const [payId, setPayId] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearError, setClearError] = useState('');
@@ -86,6 +92,11 @@ function CustomerRequestsScreen() {
     router.setParams({ rate: undefined, t: undefined });
   }, [params.rate, params.t, hydrated, requests, myRatings]);
   const ratingService = getService(ratingRequest?.serviceId);
+  const receiptRequest = requests.find((request) => request.id === receiptId);
+  const receiptService = getService(receiptRequest?.serviceId);
+  const payRequest = requests.find((request) => request.id === payId);
+  const payService = getService(payRequest?.serviceId);
+  const customerName = (profile.name && profile.name !== 'Guest' ? profile.name : '') || String(session?.user.user_metadata?.name ?? '').trim() || session?.user.email || 'Customer';
   const activeRequest = requests.find((request) => request.id === activeId);
   const activeService = getService(activeRequest?.serviceId);
 
@@ -198,6 +209,12 @@ function CustomerRequestsScreen() {
                     </View>
                     <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11 }}>{when}</Text>
                     <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '800' }}>{formatPrice(request.checkout?.total ?? service.price)}</Text>
+                    {a === 'completed' && request.providerNotified ? (
+                      <Pressable accessibilityRole="button" accessibilityLabel={`View receipt for ${service.title}`} onPress={() => setReceiptId(request.id)} style={[styles.rateButton, { backgroundColor: colors.accent }]}>
+                        <Feather name="file-text" size={12} color={colors.primary} />
+                        <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>View receipt</Text>
+                      </Pressable>
+                    ) : null}
                     {a === 'completed' && request.providerNotified && service.ownerId ? (
                       myRatings[request.id] ? (
                         <View style={styles.rateLine}>
@@ -314,6 +331,9 @@ function CustomerRequestsScreen() {
                             onPress={() => router.push({ pathname: '/chat/[id]', params: { id: request.id } })}
                           />
                         ) : null}
+                        {request.providerNotified && answer === 'confirmed' && service.ownerId ? (
+                          <ActionButton label="Pay with QR" icon="smartphone" secondary onPress={() => setPayId(request.id)} />
+                        ) : null}
                         <Pressable accessibilityRole="button" onPress={() => confirmCancel(request)} style={styles.cancelLink}>
                           <Text style={[styles.cancelText, { color: colors.destructive }]}>Cancel request</Text>
                         </Pressable>
@@ -350,6 +370,23 @@ function CustomerRequestsScreen() {
             </View>
           </View>
         </Modal>
+      ) : null}
+      {receiptRequest && receiptService ? (
+        <ReceiptModal
+          receipt={receiptFromRequest(receiptRequest, receiptService, customerName)}
+          viewer="customer"
+          onClose={() => setReceiptId(null)}
+        />
+      ) : null}
+      {payRequest && payService?.ownerId ? (
+        <PaymentQrModal
+          mode="pay-provider"
+          amount={payRequest.checkout?.total ?? payService.price}
+          payeeName={payService.provider}
+          ownerId={payService.ownerId}
+          reference={receiptNumber(payRequest.id)}
+          onClose={() => setPayId(null)}
+        />
       ) : null}
       {ratingRequest && ratingService ? (
         <RateServiceModal

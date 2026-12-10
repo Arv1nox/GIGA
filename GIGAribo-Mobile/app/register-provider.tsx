@@ -1,12 +1,15 @@
 import React, { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { router } from 'expo-router';
+import { Feather } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import { useColors } from '@/hooks/useColors';
 import { ActionButton, BrandMark, FormField, IconButton, Page } from '@/components/MarketplaceUI';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { supabase } from '@/lib/supabase';
+import { keepPendingQr, saveProviderQr } from '@/lib/remotePayments';
 
 export default function RegisterProviderScreen() {
   const colors = useColors();
@@ -20,11 +23,25 @@ export default function RegisterProviderScreen() {
   const [area, setArea] = useState('Naga City');
   const [about, setAbout] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // The QR customers scan to pay this provider (optional now, can be changed any time in Account > Payment QR).
+  const [qrUri, setQrUri] = useState<string | null>(null);
+  const [qrType, setQrType] = useState<string | null>(null);
   const nameRef = useRef<TextInput>(null);
   const emailRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
   const phoneRef = useRef<TextInput>(null);
   const areaRef = useRef<TextInput>(null);
+
+  async function pickQr() {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9 });
+      if (result.canceled || !result.assets[0]) return;
+      setQrUri(result.assets[0].uri);
+      setQrType(result.assets[0].mimeType ?? null);
+    } catch {
+      Alert.alert('Could not open photos', 'Allow photo access in your settings and try again.');
+    }
+  }
 
   async function createProviderAccount() {
     const cleanBusiness = business.trim();
@@ -73,6 +90,22 @@ export default function RegisterProviderScreen() {
         return;
       }
 
+      // Send the payment QR to the shared database, or keep it on this phone until the provider can sign in.
+      let qrSaved = !qrUri;
+      if (qrUri && data.user) {
+        if (data.session) {
+          try {
+            await saveProviderQr(qrUri, data.user.id, qrType);
+            qrSaved = true;
+          } catch {
+            await keepPendingQr(data.user.id, qrUri, qrType);
+          }
+        } else {
+          await keepPendingQr(data.user.id, qrUri, qrType);
+          qrSaved = true;
+        }
+      }
+
       // Email confirmation is required before the user can sign in.
       if (!data.session) {
         Alert.alert(
@@ -86,7 +119,9 @@ export default function RegisterProviderScreen() {
       updateProfile({ name: cleanName, email: cleanEmail, phone: cleanPhone });
       Alert.alert(
         'Provider account created',
-        'Next, add the services you offer so customers can find you.',
+        qrSaved
+          ? 'Next, add the services you offer so customers can find you.'
+          : 'Your QR could not be saved yet. You can add it again in Account > Payment QR. Next, add the services you offer so customers can find you.',
         [{ text: 'Add a service', onPress: () => router.replace('/add-service') }]
       );
     } catch (error) {
@@ -180,6 +215,35 @@ export default function RegisterProviderScreen() {
           textAlignVertical="top"
         />
 
+        <View style={{ gap: 7 }}>
+          <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '700' }}>Payment QR (optional)</Text>
+          <View style={[styles.qrCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={styles.qrPreview}>
+              {qrUri ? (
+                <Image source={{ uri: qrUri }} style={styles.qrImage} resizeMode="contain" accessibilityLabel="Your payment QR code" />
+              ) : (
+                <Feather name="grid" size={24} color="#5B667F" />
+              )}
+            </View>
+            <View style={{ flex: 1, gap: 8 }}>
+              <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16 }}>
+                Upload the QR of your GCash, Maya or bank account. Customers scan it and the payment goes straight to you. You can change it any time in Account.
+              </Text>
+              <View style={styles.qrActions}>
+                <Pressable accessibilityRole="button" onPress={() => { void pickQr(); }} style={[styles.qrButton, { backgroundColor: colors.accent }]}>
+                  <Feather name="upload" size={13} color={colors.primary} />
+                  <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>{qrUri ? 'Change QR' : 'Upload QR'}</Text>
+                </Pressable>
+                {qrUri ? (
+                  <Pressable accessibilityRole="button" onPress={() => { setQrUri(null); setQrType(null); }} hitSlop={8}>
+                    <Text style={{ color: colors.destructive, fontSize: 12, fontWeight: '700' }}>Remove</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          </View>
+        </View>
+
         <Text style={[styles.disclaimer, { color: colors.mutedForeground }]}>
           Your account information is securely managed by Supabase.
         </Text>
@@ -204,4 +268,9 @@ const styles = StyleSheet.create({
   copy: { fontSize: 13, marginTop: -10 },
   disclaimer: { fontSize: 11, lineHeight: 16, marginTop: -6 },
   signin: { flexDirection: 'row', justifyContent: 'center', marginTop: 'auto' },
+  qrCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 16, padding: 12 },
+  qrPreview: { width: 86, height: 86, borderRadius: 12, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  qrImage: { width: 80, height: 80 },
+  qrActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  qrButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 11, paddingHorizontal: 11, paddingVertical: 7 },
 });

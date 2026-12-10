@@ -6,9 +6,12 @@ import { Alert } from '@/lib/alert';
 import { useColors } from '@/hooks/useColors';
 import { useAuth } from '@/context/AuthContext';
 import { useMarketplace } from '@/context/MarketplaceContext';
-import { formatPrice, isFlexibleSlot } from '@/constants/marketplace';
+import { formatCheckoutPrice, formatPrice, getService, isFlexibleSlot } from '@/constants/marketplace';
+import { GIGA_COMMISSION_ACCOUNT, formatRate, receiptNumber, splitCommission } from '@/constants/commission';
 import type { Booking, BookingStatus } from '@/lib/remoteBookings';
 import { ActionButton, EmptyState, IconButton, Page, uiStyles } from '@/components/MarketplaceUI';
+import { ReceiptModal, receiptFromBooking } from '@/components/ReceiptModal';
+import { PaymentQrModal } from '@/components/PaymentQrModal';
 
 type Filter = 'active' | 'new' | 'confirmed' | 'history';
 
@@ -45,6 +48,9 @@ export default function BookingsScreen() {
   const [filter, setFilter] = useState<Filter>('active');
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // The receipt being shown, and the booking whose commission QR is open.
+  const [receiptId, setReceiptId] = useState<string | null>(null);
+  const [commissionId, setCommissionId] = useState<string | null>(null);
 
   // Opening the list counts as reading the new bookings.
   useFocusEffect(useCallback(() => {
@@ -92,6 +98,8 @@ export default function BookingsScreen() {
     setBusyId(booking.id);
     try {
       await updateBookingStatus(booking.id, status);
+      // The job is done: show the receipt right away.
+      if (status === 'completed') setReceiptId(booking.id);
     } catch (error) {
       Alert.alert('Could not update', error instanceof Error ? error.message : 'Please try again.');
     } finally {
@@ -114,6 +122,9 @@ export default function BookingsScreen() {
 
   const statusColor = (status: BookingStatus) =>
     status === 'new' ? WARN : status === 'confirmed' || status === 'completed' ? LIVE : colors.mutedForeground;
+
+  const receiptBooking = bookings.find((item) => item.id === receiptId);
+  const commissionBooking = bookings.find((item) => item.id === commissionId);
 
   return (
     <Page>
@@ -164,6 +175,8 @@ export default function BookingsScreen() {
             {visible.map((booking) => {
               const tint = statusColor(booking.status);
               const busy = busyId === booking.id;
+              const receipt = receiptFromBooking(booking, getService(booking.serviceId));
+              const split = splitCommission(booking.total, receipt.commissionRate);
               return (
                 <View key={booking.id} style={[styles.card, { backgroundColor: colors.card, borderColor: booking.status === 'new' ? WARN : colors.border }]}>
                   <View style={styles.cardTop}>
@@ -195,6 +208,14 @@ export default function BookingsScreen() {
                         {formatPrice(booking.total)} · {booking.paymentMethod}
                       </Text>
                     </View>
+                    {booking.status === 'confirmed' || booking.status === 'completed' ? (
+                      <View style={styles.row}>
+                        <Feather name="percent" size={13} color={colors.mutedForeground} />
+                        <Text style={[styles.rowText, { color: colors.foreground }]}>
+                          GIGAribo commission {formatRate(receipt.commissionRate)} · {formatCheckoutPrice(split.commission)} · you receive {formatCheckoutPrice(split.providerNet)}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
 
                   {booking.customerPhone ? (
@@ -220,6 +241,11 @@ export default function BookingsScreen() {
                     </View>
                   ) : booking.status === 'confirmed' ? (
                     <ActionButton label="Mark as completed" icon="check-circle" secondary disabled={busy} onPress={() => void answer(booking, 'completed')} />
+                  ) : booking.status === 'completed' ? (
+                    <View style={styles.actions}>
+                      <ActionButton label="Receipt" icon="file-text" onPress={() => setReceiptId(booking.id)} style={styles.actionBtn} />
+                      <ActionButton label="Pay commission" icon="percent" secondary onPress={() => setCommissionId(booking.id)} style={styles.actionBtn} />
+                    </View>
                   ) : null}
                 </View>
               );
@@ -227,6 +253,23 @@ export default function BookingsScreen() {
           </View>
         )}
       </ScrollView>
+      {receiptBooking ? (
+        <ReceiptModal
+          receipt={receiptFromBooking(receiptBooking, getService(receiptBooking.serviceId))}
+          viewer="provider"
+          onClose={() => setReceiptId(null)}
+          onPayCommission={() => { setReceiptId(null); setCommissionId(receiptBooking.id); }}
+        />
+      ) : null}
+      {commissionBooking ? (
+        <PaymentQrModal
+          mode="commission"
+          amount={splitCommission(commissionBooking.total, receiptFromBooking(commissionBooking, getService(commissionBooking.serviceId)).commissionRate).commission}
+          payeeName={GIGA_COMMISSION_ACCOUNT}
+          reference={receiptNumber(commissionBooking.id)}
+          onClose={() => setCommissionId(null)}
+        />
+      ) : null}
     </Page>
   );
 }

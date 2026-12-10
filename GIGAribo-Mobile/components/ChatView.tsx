@@ -7,6 +7,9 @@ import { useColors } from '@/hooks/useColors';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { ActionButton, IconButton } from '@/components/MarketplaceUI';
 import { EditRequestSheet } from '@/components/EditRequestSheet';
+import { ReceiptModal, receiptFromBooking } from '@/components/ReceiptModal';
+import { PaymentQrModal } from '@/components/PaymentQrModal';
+import { GIGA_COMMISSION_ACCOUNT, receiptNumber, splitCommission } from '@/constants/commission';
 import { fetchBooking, type Booking, type BookingStatus } from '@/lib/remoteBookings';
 import { fetchMessages, sendMessage, sendProposal, subscribeToMessages, type ChatMessage, type ProposalInput } from '@/lib/remoteChat';
 import { formatCheckoutPrice, getService, isFlexibleSlot } from '@/constants/marketplace';
@@ -57,6 +60,10 @@ export function ChatView({ bookingId, myId, onClose }: Props) {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
+  // Receipt (job completed), provider QR (customer paying) and GIGAribo's commission QR (provider paying).
+  const [showReceipt, setShowReceipt] = useState(false);
+  const [showPay, setShowPay] = useState(false);
+  const [showCommission, setShowCommission] = useState(false);
   const scroller = useRef<ScrollView>(null);
 
   const loadBooking = useCallback(() => {
@@ -164,6 +171,29 @@ export function ChatView({ bookingId, myId, onClose }: Props) {
         </View>
       ) : null}
 
+      {booking && ((booking.status === 'confirmed' && !isProvider) || booking.status === 'completed') ? (
+        <View style={styles.actionBar}>
+          {booking.status === 'confirmed' && !isProvider ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Pay with QR" onPress={() => setShowPay(true)} style={[styles.actionChip, { backgroundColor: colors.accent }]}>
+              <Feather name="smartphone" size={13} color={colors.primary} />
+              <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Pay with QR</Text>
+            </Pressable>
+          ) : null}
+          {booking.status === 'completed' ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="View receipt" onPress={() => setShowReceipt(true)} style={[styles.actionChip, { backgroundColor: colors.accent }]}>
+              <Feather name="file-text" size={13} color={colors.primary} />
+              <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>View receipt</Text>
+            </Pressable>
+          ) : null}
+          {booking.status === 'completed' && isProvider ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Pay commission" onPress={() => setShowCommission(true)} style={[styles.actionChip, { backgroundColor: colors.accent }]}>
+              <Feather name="percent" size={13} color={colors.primary} />
+              <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Pay commission</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
       <ScrollView ref={scroller} onContentSizeChange={() => scroller.current?.scrollToEnd({ animated: true })} contentContainerStyle={styles.list}>
         {messages === null || booking === undefined ? <ActivityIndicator color={colors.primary} style={{ marginTop: 30 }} /> : null}
         {booking === null ? <Text style={[styles.empty, { color: colors.mutedForeground }]}>This chat is not available. It may have been removed.</Text> : null}
@@ -238,6 +268,26 @@ export function ChatView({ bookingId, myId, onClose }: Props) {
         </View>
       )}
 
+      {showReceipt && booking ? (
+        <ReceiptModal
+          receipt={receiptFromBooking(booking, service)}
+          viewer={isProvider ? 'provider' : 'customer'}
+          onClose={() => setShowReceipt(false)}
+          onPayCommission={isProvider ? () => { setShowReceipt(false); setShowCommission(true); } : undefined}
+        />
+      ) : null}
+      {showPay && booking ? (
+        <PaymentQrModal mode="pay-provider" amount={booking.total} payeeName={booking.providerName} ownerId={booking.ownerId} reference={receiptNumber(booking.id)} onClose={() => setShowPay(false)} />
+      ) : null}
+      {showCommission && booking ? (
+        <PaymentQrModal
+          mode="commission"
+          amount={splitCommission(booking.total, receiptFromBooking(booking, service).commissionRate).commission}
+          payeeName={GIGA_COMMISSION_ACCOUNT}
+          reference={receiptNumber(booking.id)}
+          onClose={() => setShowCommission(false)}
+        />
+      ) : null}
       {editing && booking ? (
         <EditRequestSheet
           booking={booking}
@@ -257,6 +307,8 @@ const styles = StyleSheet.create({
   summary: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 16, marginTop: 10, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
   summaryRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   summaryText: { fontSize: 12, fontWeight: '700', flex: 1 },
+  actionBar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginHorizontal: 16, marginTop: 8 },
+  actionChip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
   statusPill: { borderRadius: 10, paddingHorizontal: 9, paddingVertical: 5 },
   list: { padding: 16, gap: 8, flexGrow: 1 },
   empty: { textAlign: 'center', marginTop: 30, fontSize: 13, lineHeight: 19 },
