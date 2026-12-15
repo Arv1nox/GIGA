@@ -6,6 +6,8 @@ import { useColors } from '@/hooks/useColors';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { useAuth } from '@/context/AuthContext';
 import { ActionButton, Page, uiStyles } from '@/components/MarketplaceUI';
+import { supabase } from '@/lib/supabase';
+import { Alert } from '@/lib/alert';
 
 const menu: { label: string; icon: React.ComponentProps<typeof Feather>['name']; route: string }[] = [
   { label: 'Requests', icon: 'inbox', route: '/(tabs)/requests' },
@@ -19,7 +21,8 @@ const menu: { label: string; icon: React.ComponentProps<typeof Feather>['name'];
 export default function AccountScreen() {
   const colors = useColors();
   const { profile, location, notificationsEnabled, setNotificationsEnabled, signOut } = useMarketplace();
-  const { session, isProvider } = useAuth();
+  const { session, isProvider, canBeProvider } = useAuth();
+  const [switching, setSwitching] = useState(false);
   const [signOutVisible, setSignOutVisible] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState('');
@@ -39,6 +42,19 @@ export default function AccountScreen() {
   const displayLine = signedIn
     ? profile.email || session?.user.email || profile.phone
     : 'Browsing as a guest';
+
+  // The same account (and email) can act as a customer or a provider. This only changes which mode the app shows.
+  async function switchMode(next: 'customer' | 'provider') {
+    if (switching) return;
+    setSwitching(true);
+    const { error } = await supabase.auth.updateUser({ data: { role: next, provider_enabled: true } });
+    setSwitching(false);
+    if (error) {
+      Alert.alert('Could not switch', error.message);
+      return;
+    }
+    router.replace((next === 'provider' ? '/(tabs)/requests' : '/(tabs)/shop') as Href);
+  }
 
   function handleSignOut() {
     setSignOutError('');
@@ -88,18 +104,36 @@ export default function AccountScreen() {
 
         <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>ACCOUNT</Text>
         <View style={[styles.menuCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          {menuItems.map((item, index) => (
+          {menuItems.map((item) => (
             <Pressable
               key={item.label}
               accessibilityRole="button"
               onPress={() => router.push(item.route as Href)}
-              style={[styles.menuRow, index < menuItems.length - 1 && { borderBottomWidth: 1, borderBottomColor: colors.border }]}
+              style={[styles.menuRow, { borderBottomWidth: 1, borderBottomColor: colors.border }]}
             >
               <Feather name={item.icon} size={17} color={colors.navy} />
               <Text style={[styles.menuLabel, { color: colors.foreground }]}>{item.label}</Text>
               <Feather name="chevron-right" size={17} color={colors.mutedForeground} />
             </Pressable>
           ))}
+          {signedIn ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={switching}
+              onPress={() => {
+                if (isProvider) void switchMode('customer');
+                else if (canBeProvider) void switchMode('provider');
+                else router.push('/become-provider' as Href);
+              }}
+              style={[styles.menuRow, { borderBottomWidth: 1, borderBottomColor: colors.border }]}
+            >
+              <Feather name={isProvider ? 'user' : 'briefcase'} size={17} color={colors.navy} />
+              <Text style={[styles.menuLabel, { color: colors.foreground }]}>
+                {isProvider ? 'Switch to customer mode' : canBeProvider ? 'Switch to provider mode' : 'Become a provider'}
+              </Text>
+              <Feather name="chevron-right" size={17} color={colors.mutedForeground} />
+            </Pressable>
+          ) : null}
           <View style={styles.menuRow}>
             <Feather name="bell" size={17} color={colors.navy} />
             <Text style={[styles.menuLabel, { color: colors.foreground }]}>Notifications</Text>

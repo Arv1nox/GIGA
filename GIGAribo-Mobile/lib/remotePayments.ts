@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '@/lib/supabase';
+import { DEFAULT_ACCEPTED_METHODS, isPaymentMethod, PAYMENT_METHODS, type PaymentMethod } from '@/constants/marketplace';
 
 /**
  * A provider's own payment QR (GCash, Maya, bank...). Customers scan it so the money goes straight to the provider.
@@ -59,5 +60,42 @@ export async function uploadPendingQr(userId: string) {
     await AsyncStorage.removeItem(PENDING_KEY);
   } catch {
     // keep it and try again next time
+  }
+}
+/**
+ * Which payment methods a provider accepts (Cash, GCash, Maya, Card). Customers only see these at checkout.
+ * Needs supabase/payment-methods.sql: the `provider_payment_methods` table.
+ */
+export async function fetchAcceptedMethods(ownerId: string): Promise<PaymentMethod[]> {
+  const { data, error } = await supabase.from('provider_payment_methods').select('methods').eq('owner_id', ownerId).maybeSingle();
+  if (error || !data) return DEFAULT_ACCEPTED_METHODS;
+  const saved = ((data as { methods: unknown }).methods as unknown[] | null) ?? [];
+  const valid = PAYMENT_METHODS.filter((method) => saved.includes(method));
+  return valid.length > 0 ? valid : DEFAULT_ACCEPTED_METHODS;
+}
+
+export async function saveAcceptedMethods(ownerId: string, methods: PaymentMethod[]) {
+  const { error } = await supabase.from('provider_payment_methods').upsert({ owner_id: ownerId, methods, updated_at: new Date().toISOString() });
+  if (error) throw error;
+}
+
+const PREFERRED_KEY = 'gigaribo-preferred-payment';
+
+/** The method this customer used last. Only the method's name is kept on the device, never any card or account details. */
+export async function getPreferredMethod(): Promise<PaymentMethod | null> {
+  try {
+    const value = await AsyncStorage.getItem(PREFERRED_KEY);
+    return isPaymentMethod(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function setPreferredMethod(method: PaymentMethod | null) {
+  try {
+    if (method) await AsyncStorage.setItem(PREFERRED_KEY, method);
+    else await AsyncStorage.removeItem(PREFERRED_KEY);
+  } catch {
+    // not critical
   }
 }

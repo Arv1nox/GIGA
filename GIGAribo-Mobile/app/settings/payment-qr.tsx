@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -8,7 +8,8 @@ import { useAuth } from '@/context/AuthContext';
 import { ActionButton } from '@/components/MarketplaceUI';
 import { SectionCard, SettingsPage, StatusText } from '@/components/SettingsPage';
 import { COMMISSION_GROUP_LABELS, COMMISSION_RATES, formatRate, type CommissionGroup } from '@/constants/commission';
-import { fetchProviderQr, removeProviderQr, saveProviderQr, uploadPendingQr } from '@/lib/remotePayments';
+import { fetchAcceptedMethods, fetchProviderQr, removeProviderQr, saveAcceptedMethods, saveProviderQr, uploadPendingQr } from '@/lib/remotePayments';
+import { DEFAULT_ACCEPTED_METHODS, PAYMENT_METHODS, PAYMENT_METHOD_INFO, type PaymentMethod } from '@/constants/marketplace';
 
 type Status = { kind: 'error' | 'success'; message: string } | null;
 
@@ -21,6 +22,8 @@ export default function PaymentQrScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
+  const [accepted, setAccepted] = useState<PaymentMethod[]>(DEFAULT_ACCEPTED_METHODS);
+  const [methodStatus, setMethodStatus] = useState<Status>(null);
 
   useEffect(() => {
     if (!userId || !isProvider) {
@@ -32,6 +35,8 @@ export default function PaymentQrScreen() {
     uploadPendingQr(userId)
       .then(() => fetchProviderQr(userId))
       .then((url) => { if (active) setQrUrl(url); })
+      .then(() => fetchAcceptedMethods(userId))
+      .then((methods) => { if (active) setAccepted(methods); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [userId, isProvider]);
@@ -88,6 +93,25 @@ export default function PaymentQrScreen() {
     }
   }
 
+  async function toggleMethod(method: PaymentMethod) {
+    if (!userId || busy) return;
+    const next = accepted.includes(method) ? accepted.filter((item) => item !== method) : PAYMENT_METHODS.filter((item) => item === method || accepted.includes(item));
+    if (next.length === 0) {
+      setMethodStatus({ kind: 'error', message: 'Accept at least one payment method.' });
+      return;
+    }
+    const previous = accepted;
+    setAccepted(next);
+    setMethodStatus(null);
+    try {
+      await saveAcceptedMethods(userId, next);
+      setMethodStatus({ kind: 'success', message: 'Saved. Customers pick from these at checkout.' });
+    } catch {
+      setAccepted(previous);
+      setMethodStatus({ kind: 'error', message: 'Could not save. Check your connection, and that supabase/payment-methods.sql has been run, then try again.' });
+    }
+  }
+
   const groups = Object.keys(COMMISSION_RATES) as CommissionGroup[];
 
   return (
@@ -95,6 +119,26 @@ export default function PaymentQrScreen() {
       <Text style={{ color: colors.mutedForeground, fontSize: 13, lineHeight: 19 }}>
         Upload the QR code of the e-wallet or bank account where you want to be paid. Customers scan it, and the payment goes straight to you.
       </Text>
+
+      <SectionCard>
+        <Text style={[styles.heading, { color: colors.foreground }]}>Payment methods you accept</Text>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 18 }}>Customers choose one of these at checkout. Payments go straight to you; GIGAribo does not hold the money.</Text>
+        {PAYMENT_METHODS.map((method) => {
+          const info = PAYMENT_METHOD_INFO[method];
+          const on = accepted.includes(method);
+          return (
+            <Pressable key={method} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => { void toggleMethod(method); }} style={[styles.methodRow, { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.accent : colors.card }]}>
+              <Feather name={info.icon} size={17} color={colors.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }}>{info.label}</Text>
+                <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 2 }}>{method === 'GCash' || method === 'Maya' ? 'Uses the QR you upload below.' : method === 'Card' ? 'You take the card payment yourself, on your own terminal or link.' : 'Collected in person.'}</Text>
+              </View>
+              <Feather name={on ? 'check-square' : 'square'} size={19} color={on ? colors.primary : colors.border} />
+            </Pressable>
+          );
+        })}
+        <StatusText kind={methodStatus?.kind ?? 'success'} message={methodStatus?.message ?? ''} />
+      </SectionCard>
 
       <SectionCard>
         <Text style={[styles.heading, { color: colors.foreground }]}>Your payment QR</Text>
@@ -140,5 +184,6 @@ const styles = StyleSheet.create({
   qr: { width: 208, height: 208 },
   empty: { alignItems: 'center', gap: 8 },
   emptyText: { color: '#5B667F', fontSize: 12, fontWeight: '700' },
+  methodRow: { flexDirection: 'row', alignItems: 'center', gap: 11, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10 },
   rateRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
 });

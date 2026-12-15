@@ -12,9 +12,9 @@ type Method = {
 };
 
 const methods: Method[] = [
-  { title: 'Pay after service', hint: 'Arrange payment directly with the provider once the job is done.', icon: 'clock', badge: 'Available' },
-  { title: "Scan the provider's QR", hint: "Once a request is accepted, open the chat and tap Pay with QR to scan the provider's own GCash, Maya or bank QR.", icon: 'smartphone', badge: 'Available' },
-  { title: 'Credit or debit card', hint: 'Secure card payments are coming soon.', icon: 'lock', badge: 'Coming soon' },
+  { title: 'Cash', hint: 'Pay the provider in cash once the job is done.', icon: 'dollar-sign', badge: 'Available' },
+  { title: 'GCash or Maya', hint: "Once a request is accepted, tap Pay with QR in Requests or Chat to scan the provider's own QR.", icon: 'smartphone', badge: 'Available' },
+  { title: 'Card (Visa / debit)', hint: "Pay on the provider's own card terminal or payment link. GIGAribo does not process cards in the app.", icon: 'credit-card', badge: 'Available' },
 ];
 
 export default function PaymentMethodsScreen() {
@@ -23,7 +23,7 @@ export default function PaymentMethodsScreen() {
   return (
     <SettingsPage title="Payment methods">
       <Text style={[styles.intro, { color: colors.mutedForeground }]}>
-        You choose how to pay for each request at checkout. Here is what GIGAribo supports.
+        At checkout you pick from the methods that provider accepts. The app remembers the one you used last.
       </Text>
       <SectionCard>
         {methods.map((method, index) => {

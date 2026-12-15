@@ -3,7 +3,7 @@ import { Modal, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { ActionButton } from '@/components/MarketplaceUI';
-import { formatCheckoutPrice, isFlexibleSlot, type Service, type ServiceRequest } from '@/constants/marketplace';
+import { formatCheckoutPrice, isFlexibleSlot, paymentMethodLabel, type Service, type ServiceRequest } from '@/constants/marketplace';
 import { COMMISSION_GROUP_LABELS, formatRate, getCommissionGroup, getCommissionRate, receiptNumber, splitCommission, type CommissionGroup } from '@/constants/commission';
 import type { Booking } from '@/lib/remoteBookings';
 
@@ -39,7 +39,7 @@ export function receiptFromBooking(booking: Booking, service?: Service): Receipt
     timeSlot: booking.timeSlot,
     area: booking.serviceArea,
     total: booking.total,
-    paymentMethod: booking.paymentMethod,
+    paymentMethod: paymentMethodLabel(booking.paymentMethod),
     commissionGroup: getCommissionGroup(like),
     commissionRate: getCommissionRate(like),
   };
@@ -56,7 +56,7 @@ export function receiptFromRequest(request: ServiceRequest, service: Service, cu
     timeSlot: request.checkout?.timeSlot ?? '',
     area: request.serviceArea ?? service.area,
     total: request.checkout?.total ?? service.price,
-    paymentMethod: request.checkout?.paymentMethod ?? 'Pay after service',
+    paymentMethod: paymentMethodLabel(request.checkout?.paymentMethod ?? 'Pay after service'),
     commissionGroup: getCommissionGroup(service),
     commissionRate: getCommissionRate(service),
   };

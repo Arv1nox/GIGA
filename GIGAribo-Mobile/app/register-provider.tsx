@@ -86,9 +86,16 @@ export default function RegisterProviderScreen() {
       });
 
       if (error) {
-        Alert.alert('Registration failed', error.message);
+        Alert.alert('Registration failed', /already registered/i.test(error.message) ? 'This email already has a GIGAribo account. Sign in with it, then open Account and tap "Become a provider".' : error.message);
         return;
       }
+
+      // Supabase hides whether an email exists: with email confirmation on, a repeat sign-up returns a user with no identities.
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        Alert.alert('Email already registered', 'This email already has a GIGAribo account. Sign in with it, then open Account and tap "Become a provider" to offer services with the same account.', [{ text: 'Sign in', onPress: () => router.replace('/login') }, { text: 'Cancel', style: 'cancel' }]);
+        return;
+      }
+
 
       // Send the payment QR to the shared database, or keep it on this phone until the provider can sign in.
       let qrSaved = !qrUri;

@@ -63,6 +63,13 @@ export default function RegisterScreen() {
         return;
       }
 
+      // Supabase hides whether an email exists: with email confirmation on, a repeat sign-up returns a user with no identities.
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        Alert.alert('Email already registered', 'This email already has a GIGAribo account. Please sign in with it instead of creating a new one.', [{ text: 'Sign in', onPress: () => router.replace('/login') }, { text: 'Cancel', style: 'cancel' }]);
+        return;
+      }
+
+
       // Email confirmation is required before the user can sign in.
       if (!data.session) {
         Alert.alert(

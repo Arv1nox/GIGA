@@ -5,7 +5,7 @@ import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { useAuth } from '@/context/AuthContext';
-import { getService, formatPrice, isFlexibleSlot, type ServiceRequest } from '@/constants/marketplace';
+import { getService, formatPrice, isFlexibleSlot, methodUsesQr, type ServiceRequest } from '@/constants/marketplace';
 import { ActionButton, EmptyState, IconButton, Page, ServiceImage, uiStyles } from '@/components/MarketplaceUI';
 import { RequestCheckout } from '@/components/RequestCheckout';
 import { RateServiceModal } from '@/components/RateServiceModal';
@@ -57,9 +57,11 @@ function CustomerRequestsScreen() {
     router.setParams({ checkout: undefined, t: undefined });
   }, [params.checkout, params.t, requests]);
   // Pending: waiting for checkout or for the provider to answer. Active: accepted. History: done, declined or cancelled.
-  const pastRequests = requests.filter(isPastRequest);
-  const activeRequests = requests.filter((request) => !isPastRequest(request) && isActiveRequest(request));
-  const pendingRequests = requests.filter((request) => !isPastRequest(request) && !isActiveRequest(request));
+  // Only count what can be shown: a request whose service is no longer available has no card, so it should not add to the tab count.
+  const listable = requests.filter((request) => Boolean(getService(request.serviceId)));
+  const pastRequests = listable.filter(isPastRequest);
+  const activeRequests = listable.filter((request) => !isPastRequest(request) && isActiveRequest(request));
+  const pendingRequests = listable.filter((request) => !isPastRequest(request) && !isActiveRequest(request));
   const shown = view === 'history' ? pastRequests : view === 'active' ? activeRequests : pendingRequests;
   const [ratingId, setRatingId] = useState<string | null>(null);
   // The receipt being shown (completed jobs) and the request whose provider QR is open (accepted jobs).
@@ -73,6 +75,7 @@ function CustomerRequestsScreen() {
     setClearing(true);
     setClearError('');
     try {
+      // Delete every past request, including ones whose service is gone and so have no card.
       await removeRequests(requests.filter(isPastRequest).map((request) => request.id));
       setConfirmClear(false);
     } catch {
@@ -331,7 +334,7 @@ function CustomerRequestsScreen() {
                             onPress={() => router.push({ pathname: '/chat/[id]', params: { id: request.id } })}
                           />
                         ) : null}
-                        {request.providerNotified && answer === 'confirmed' && service.ownerId ? (
+                        {request.providerNotified && answer === 'confirmed' && service.ownerId && methodUsesQr(request.checkout?.paymentMethod) ? (
                           <ActionButton label="Pay with QR" icon="smartphone" secondary onPress={() => setPayId(request.id)} />
                         ) : null}
                         <Pressable accessibilityRole="button" onPress={() => confirmCancel(request)} style={styles.cancelLink}>

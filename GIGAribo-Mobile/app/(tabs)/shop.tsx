@@ -7,6 +7,7 @@ import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
 import { useMarketplace } from '@/context/MarketplaceContext';
+import { useAuth } from '@/context/AuthContext';
 import { categories, getService } from '@/constants/marketplace';
 
 import { Toast } from '@/components/Toast';
@@ -30,6 +31,7 @@ const NOTICE_STORE = 'gigaribo-notices-v1';
 export default function ShopScreen() {
   const colors = useColors();
   const { location, favorites, toggleFavorite, allServices, customServices, requests, myRatings } = useMarketplace();
+  const { session } = useAuth();
   const insets = useSafeAreaInsets();
   const featured = allServices.slice(0, 4);
   // Services providers added in the app, newest first (paused ones are hidden from customers).
@@ -187,7 +189,7 @@ export default function ShopScreen() {
             <View style={[styles.partnerIcon, { backgroundColor: colors.categoryBlue }]}><Feather name="search" size={20} color={colors.primary} /></View>
             <Text style={[styles.partnerTitle, { color: colors.foreground, marginTop: 10 }]}>No services yet</Text>
             <Text style={[styles.partnerCopy, { color: colors.mutedForeground }]}>Local providers are joining GIGAribo. Check back soon, or offer your own service.</Text>
-            <View style={{ marginTop: 12, alignSelf: 'stretch' }}><ActionButton label="Become a provider" secondary onPress={() => router.push('/register-provider')} /></View>
+            <View style={{ marginTop: 12, alignSelf: 'stretch' }}><ActionButton label="Become a provider" secondary onPress={() => router.push(session ? '/become-provider' : '/register-provider')} /></View>
           </View>
         )}
 

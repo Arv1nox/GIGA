@@ -36,6 +36,7 @@ function RootLayoutNav() {
       <Stack.Screen name="login" />
       <Stack.Screen name="forgot-password" />
       <Stack.Screen name="register-provider" />
+      <Stack.Screen name="become-provider" />
       <Stack.Screen name="my-services" />
       <Stack.Screen name="add-service" />
       <Stack.Screen name="bookings" />

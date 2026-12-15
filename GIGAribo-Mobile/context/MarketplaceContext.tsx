@@ -17,6 +17,7 @@ import {
   type Profile,
   type Service,
   type ServiceRequest,
+  isPaymentMethod,
 } from '@/constants/marketplace';
 import { useAuth } from '@/context/AuthContext';
 import { deleteRemoteService, fetchRemoteServices, insertRemoteService, updateRemoteService, uploadServiceImage } from '@/lib/remoteServices';
@@ -44,6 +45,8 @@ type MarketplaceState = {
   notificationsEnabled: boolean;
   /** Services providers added from inside the app: shared ones from the database plus any saved only on this device. */
   customServices: Service[];
+  /** Bookings the customer deleted from their history, so they are not pulled back from the database on the next refresh. */
+  dismissedRequestIds?: string[];
 };
 
 export type NewServiceInput = {
@@ -156,7 +159,7 @@ function validateSchedule(service: Service, details: CheckoutDetails) {
   latest.setDate(latest.getDate() + 90);
   latest.setHours(23, 59, 59, 999);
   if (flexibleRequest) {
-    if (Number.isNaN(selected.getTime()) || details.paymentMethod !== 'Pay after service') {
+    if (Number.isNaN(selected.getTime()) || !isPaymentMethod(details.paymentMethod)) {
       throw new Error('Could not place this request. Please try again.');
     }
     return;
@@ -167,7 +170,7 @@ function validateSchedule(service: Service, details: CheckoutDetails) {
     selected > latest ||
     !getWorkingDays(service).includes(selected.getDay()) ||
     !getServiceSlots(service).includes(details.timeSlot) ||
-    details.paymentMethod !== 'Pay after service'
+    !isPaymentMethod(details.paymentMethod)
   ) {
     throw new Error('Choose a valid date and time.');
   }
@@ -344,6 +347,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           const current = stateRef.current;
           const remoteById = new Map(remote.map((item) => [item.id, item]));
           const localIds = new Set(current.requests.map((item) => item.id));
+          const dismissed = new Set(current.dismissedRequestIds ?? []);
           let announce = null as MarketplaceContextValue['requestAlert'];
           let changed = false as boolean;
           const updatedLocal = current.requests.map((request) => {
@@ -378,7 +382,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
           // Hydrate any remote bookings that don't exist in local storage yet (e.g. booked from another device or after clearing cache).
           const missingFromLocal: ServiceRequest[] = [];
           for (const booking of remote) {
-            if (localIds.has(booking.id)) continue;
+            if (localIds.has(booking.id) || dismissed.has(booking.id)) continue;
             changed = true;
             missingFromLocal.push({
               id: booking.id,
@@ -389,7 +393,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
               checkout: {
                 scheduledDate: booking.scheduledDate,
                 timeSlot: booking.timeSlot,
-                paymentMethod: 'Pay after service',
+                paymentMethod: isPaymentMethod(booking.paymentMethod) ? booking.paymentMethod : 'Pay after service',
                 total: booking.total,
               },
               providerNotified: true,
@@ -755,7 +759,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       const now = new Date();
       const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
       // No date and time yet: the booking carries a unique "Flexible" placeholder until the customer confirms what the provider finalizes.
-      const details = { scheduledDate: today, timeSlot: `${FLEXIBLE_SLOT} ${id}`, paymentMethod: 'Pay after service' as const };
+      const details = { scheduledDate: today, timeSlot: `${FLEXIBLE_SLOT} ${id}`, paymentMethod: 'Cash' as const };
       try {
         await insertRemoteBooking({
           id,
@@ -804,13 +808,13 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     },
     removeRequests: async (requestIds) => {
       const ids = new Set(requestIds);
-      const next = { ...state, requests: state.requests.filter((request) => !ids.has(request.id)) };
+      const next = { ...state, requests: state.requests.filter((request) => !ids.has(request.id)), dismissedRequestIds: [...new Set([...(state.dismissedRequestIds ?? []), ...requestIds])] };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       setState(next);
     },
     removeRequest: async (requestId) => {
       if (!state.requests.some((request) => request.id === requestId)) throw new Error('Request not found.');
-      const next = { ...state, requests: state.requests.filter((request) => request.id !== requestId) };
+      const next = { ...state, requests: state.requests.filter((request) => request.id !== requestId), dismissedRequestIds: [...new Set([...(state.dismissedRequestIds ?? []), requestId])] };
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       setState(next);
     },

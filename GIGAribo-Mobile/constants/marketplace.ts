@@ -179,10 +179,44 @@ export type ServiceRequest = {
   providerStatus?: 'new' | 'confirmed' | 'completed' | 'declined' | 'cancelled';
 };
 
+/**
+ * How a customer can pay the provider. GIGAribo has no payment gateway: every method is settled directly between
+ * customer and provider, and the app only records which one was chosen. No card numbers are ever collected or stored.
+ */
+export const PAYMENT_METHODS = ['Cash', 'GCash', 'Maya', 'Card'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+/** 'Pay after service' is what older requests were saved with, so it stays valid. */
+export type StoredPaymentMethod = PaymentMethod | 'Pay after service';
+
+export const PAYMENT_METHOD_INFO: Record<PaymentMethod, { label: string; hint: string; icon: 'dollar-sign' | 'smartphone' | 'credit-card'; usesQr: boolean }> = {
+  Cash: { label: 'Cash', hint: 'Hand the payment to the provider after the service.', icon: 'dollar-sign', usesQr: false },
+  GCash: { label: 'GCash', hint: "Scan the provider's GCash QR once the request is accepted.", icon: 'smartphone', usesQr: true },
+  Maya: { label: 'Maya', hint: "Scan the provider's Maya QR once the request is accepted.", icon: 'smartphone', usesQr: true },
+  Card: { label: 'Card (Visa / debit)', hint: "Pay with your card on the provider's own card terminal or payment link.", icon: 'credit-card', usesQr: false },
+};
+
+/** Used when a provider has not chosen what they accept yet. */
+export const DEFAULT_ACCEPTED_METHODS: PaymentMethod[] = ['Cash'];
+
+export function isPaymentMethod(value: unknown): value is PaymentMethod {
+  return typeof value === 'string' && (PAYMENT_METHODS as readonly string[]).includes(value);
+}
+
+/** Text for receipts and lists: 'Card' reads as 'Card (Visa / debit)'. */
+export function paymentMethodLabel(method: string) {
+  return isPaymentMethod(method) ? PAYMENT_METHOD_INFO[method].label : method;
+}
+
+/** True for methods paid by scanning a QR, so only those show the "Pay with QR" button. Old requests keep the button. */
+export function methodUsesQr(method?: string | null) {
+  if (!method || method === 'Pay after service') return true;
+  return isPaymentMethod(method) && PAYMENT_METHOD_INFO[method].usesQr;
+}
+
 export type CheckoutDetails = {
   scheduledDate: string;
   timeSlot: string;
-  paymentMethod: 'Pay after service';
+  paymentMethod: StoredPaymentMethod;
 };
 
 export type Profile = {

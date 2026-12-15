@@ -6,10 +6,11 @@ import { useColors } from '@/hooks/useColors';
 import { ActionButton, IconButton } from '@/components/MarketplaceUI';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { fetchTakenSlots } from '@/lib/remoteBookings';
-import { formatCheckoutPrice, FLEXIBLE_SLOT, isFlexibleSlot, isSlotPast, formatTime, formatWorkingDays, getServiceSlots, getWorkingDays, getWorkingHours, type CheckoutDetails, type Service, type ServiceRequest } from '@/constants/marketplace';
+import { fetchAcceptedMethods, getPreferredMethod, setPreferredMethod } from '@/lib/remotePayments';
+import { DEFAULT_ACCEPTED_METHODS, PAYMENT_METHOD_INFO, paymentMethodLabel, formatCheckoutPrice, FLEXIBLE_SLOT, isFlexibleSlot, isSlotPast, formatTime, formatWorkingDays, getServiceSlots, getWorkingDays, getWorkingHours, type CheckoutDetails, type PaymentMethod, type Service, type ServiceRequest } from '@/constants/marketplace';
 
 type Mode = 'checkout' | 'success' | 'cancelConfirm' | 'removeConfirm' | 'cancelled';
-type Section = 'schedule' | null;
+type Section = 'schedule' | 'payment' | null;
 
 type Props = {
   request: ServiceRequest;
@@ -103,8 +104,32 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
   const [section, setSection] = useState<Section>('schedule');
   const [date, setDate] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
-  // Customers pay the provider directly after the service; no online payment is taken.
-  const payment: CheckoutDetails['paymentMethod'] = 'Pay after service';
+  // The provider sets which methods they accept and the customer picks one. Everything is paid to the provider directly;
+  // GIGAribo takes no online payment and never sees card details.
+  const [accepted, setAccepted] = useState<PaymentMethod[]>(DEFAULT_ACCEPTED_METHODS);
+  const [payment, setPayment] = useState<PaymentMethod>(DEFAULT_ACCEPTED_METHODS[0]);
+  const [methodTouched, setMethodTouched] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      const [methods, preferred] = await Promise.all([
+        service.ownerId ? fetchAcceptedMethods(service.ownerId).catch(() => DEFAULT_ACCEPTED_METHODS) : Promise.resolve(DEFAULT_ACCEPTED_METHODS),
+        getPreferredMethod(),
+      ]);
+      if (!active) return;
+      setAccepted(methods);
+      // Start with the method this customer used last, if this provider accepts it.
+      setPayment((current) => (methodTouched && methods.includes(current) ? current : preferred && methods.includes(preferred) ? preferred : methods[0]));
+    };
+    void load();
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [service.ownerId]);
+  const paymentNote = PAYMENT_METHOD_INFO[payment].usesQr
+    ? `Pay ${service.provider} by ${payment} after the provider accepts. Their QR appears in Requests and Chat.`
+    : payment === 'Card'
+      ? `Pay ${service.provider} by card on their own terminal or payment link. GIGAribo never sees or stores your card details.`
+      : 'You pay the provider in cash after the service.';
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   // Bookings open from today (remaining future slots) up to 3 months ahead.
@@ -186,8 +211,10 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
         // No fixed schedule: record today's date and a unique "Flexible" marker so it never clashes with another request.
         const now = new Date();
         await onPlace({ scheduledDate: dayId(now.getFullYear(), now.getMonth(), now.getDate()), timeSlot: `${FLEXIBLE_SLOT} ${request.id}`, paymentMethod: payment });
+        void setPreferredMethod(payment);
       } else {
         await onPlace({ scheduledDate: date as string, timeSlot: time as string, paymentMethod: payment });
+        void setPreferredMethod(payment);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
@@ -301,11 +328,38 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
               </>
               )}
 
-              <View style={[styles.optionRow, { borderBottomColor: colors.border }]}>
-                <View style={[styles.rowIcon, { backgroundColor: colors.categoryLavender }]}><Feather name="clock" size={17} color={colors.primary} /></View>
+              <Pressable accessibilityRole="button" onPress={() => setSection(section === 'payment' ? null : 'payment')} style={[styles.optionRow, { borderBottomColor: colors.border }]}>
+                <View style={[styles.rowIcon, { backgroundColor: colors.categoryLavender }]}><Feather name={PAYMENT_METHOD_INFO[payment].icon} size={17} color={colors.primary} /></View>
                 <Text style={[styles.rowLabel, { color: colors.foreground }]}>Payment</Text>
-                <Text style={[styles.rowValue, { color: colors.foreground }]}>{payment}</Text>
-              </View>
+                <Text numberOfLines={1} style={[styles.rowValue, { color: colors.foreground }]}>{paymentMethodLabel(payment)}</Text>
+                <Feather name={section === 'payment' ? 'chevron-down' : 'chevron-right'} size={17} color={colors.mutedForeground} />
+              </Pressable>
+              {section === 'payment' ? (
+                <View style={styles.optionContent}>
+                  <Text style={[styles.optionLabel, { color: colors.mutedForeground }]}>{`HOW ${service.provider.toUpperCase()} TAKES PAYMENT`}</Text>
+                  {accepted.map((method) => {
+                    const info = PAYMENT_METHOD_INFO[method];
+                    const chosen = payment === method;
+                    return (
+                      <Pressable
+                        key={method}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: chosen }}
+                        onPress={() => { setPayment(method); setMethodTouched(true); setSection(null); }}
+                        style={[styles.methodRow, { backgroundColor: chosen ? colors.accent : colors.card, borderColor: chosen ? colors.primary : colors.border }]}
+                      >
+                        <View style={[styles.rowIcon, { backgroundColor: colors.card }]}><Feather name={info.icon} size={17} color={colors.primary} /></View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.choiceLineTitle, { color: colors.foreground }]}>{info.label}</Text>
+                          <Text style={[styles.choiceLineHint, { color: colors.mutedForeground }]}>{info.hint}</Text>
+                        </View>
+                        <Feather name={chosen ? 'check-circle' : 'circle'} size={18} color={chosen ? colors.primary : colors.border} />
+                      </Pressable>
+                    );
+                  })}
+                  <Text style={[styles.calendarNote, { color: colors.mutedForeground, marginTop: 0 }]}>We remember your choice for next time. Only the method name is saved, never card or account details.</Text>
+                </View>
+              ) : null}
 
               {error ? <Text accessibilityRole="alert" style={[styles.error, { color: colors.destructive }]}>{error}</Text> : null}
             </ScrollView>
@@ -314,7 +368,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
                 <Text style={[styles.totalLabel, { color: colors.foreground }]}>Total cost</Text>
                 <Text style={[styles.totalValue, { color: colors.foreground }]}>{formatCheckoutPrice(total)}</Text>
               </View>
-              <Text style={[styles.disclaimer, { color: colors.mutedForeground }]}>You pay the provider directly after the service. The provider confirms your request before it is scheduled.</Text>
+              <Text style={[styles.disclaimer, { color: colors.mutedForeground }]}>{paymentNote} The provider confirms your request before it is scheduled.</Text>
               <ActionButton label={submitting ? 'Saving request…' : 'Place service'} disabled={(!flexible && (!date || !time)) || submitting} onPress={() => { void placeRequest(); }} />
             </View>
           </View>
@@ -329,10 +383,10 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
               </View>
             </View>
             <Text style={[styles.resultTitle, { color: colors.foreground }]}>Your request{'\n'}has been placed</Text>
-            <Text style={[styles.resultMessage, { color: colors.mutedForeground }]}>Please check Requests for confirmation. It stays under Pending until the provider accepts it. You pay the provider after the service.</Text>
+            <Text style={[styles.resultMessage, { color: colors.mutedForeground }]}>Please check Requests for confirmation. It stays under Pending until the provider accepts it. You pay the provider directly, no online payment is taken.</Text>
             <View style={[styles.resultSummary, { backgroundColor: colors.card, borderColor: colors.border }]}>
               <Feather name="calendar" size={17} color={colors.primary} />
-              <Text style={[styles.resultSummaryText, { color: colors.foreground }]}>{service.title}{request.serviceArea ? ` · ${request.serviceArea}` : ''}{'\n'}{isFlexibleSlot(request.checkout?.timeSlot) || (!request.checkout && flexible) ? 'Flexible schedule, agree the details in Chat' : `${resultDate} at ${request.checkout?.timeSlot ?? time}`}{'\n'}{formatCheckoutPrice(request.checkout?.total ?? total)} · {request.checkout?.paymentMethod ?? payment}</Text>
+              <Text style={[styles.resultSummaryText, { color: colors.foreground }]}>{service.title}{request.serviceArea ? ` · ${request.serviceArea}` : ''}{'\n'}{isFlexibleSlot(request.checkout?.timeSlot) || (!request.checkout && flexible) ? 'Flexible schedule, agree the details in Chat' : `${resultDate} at ${request.checkout?.timeSlot ?? time}`}{'\n'}{formatCheckoutPrice(request.checkout?.total ?? total)} · {paymentMethodLabel(request.checkout?.paymentMethod ?? payment)}</Text>
             </View>
           </View>
           <View style={styles.resultActions}>
@@ -401,6 +455,7 @@ const styles = StyleSheet.create({
   slotRow: { width: '31.5%', minHeight: 54, borderWidth: 1, borderRadius: 13, alignItems: 'center', justifyContent: 'center', gap: 2 },
   slotTime: { fontSize: 13, fontWeight: '700' },
   slotStatus: { fontSize: 10, fontWeight: '800' },
+  methodRow: { minHeight: 62, borderWidth: 1, borderRadius: 14, paddingHorizontal: 11, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 10 },
   choice: { minHeight: 37, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, justifyContent: 'center' },
   choiceLabel: { fontSize: 11, fontWeight: '700' },
   choiceLine: { minHeight: 51, flexDirection: 'row', alignItems: 'center', gap: 11 },

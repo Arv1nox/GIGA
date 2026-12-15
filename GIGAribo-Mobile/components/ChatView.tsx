@@ -12,7 +12,7 @@ import { PaymentQrModal } from '@/components/PaymentQrModal';
 import { GIGA_COMMISSION_ACCOUNT, receiptNumber, splitCommission } from '@/constants/commission';
 import { fetchBooking, type Booking, type BookingStatus } from '@/lib/remoteBookings';
 import { fetchMessages, sendMessage, sendProposal, subscribeToMessages, type ChatMessage, type ProposalInput } from '@/lib/remoteChat';
-import { formatCheckoutPrice, getService, isFlexibleSlot } from '@/constants/marketplace';
+import { formatCheckoutPrice, getService, isFlexibleSlot, methodUsesQr, paymentMethodLabel } from '@/constants/marketplace';
 
 type Props = {
   bookingId: string;
@@ -174,7 +174,7 @@ export function ChatView({ bookingId, myId, onClose }: Props) {
 
       {booking && ((booking.status === 'confirmed' && !isProvider) || booking.status === 'completed') ? (
         <View style={styles.actionBar}>
-          {booking.status === 'confirmed' && !isProvider ? (
+          {booking.status === 'confirmed' && !isProvider && methodUsesQr(booking.paymentMethod) ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Pay with QR" onPress={() => setShowPay(true)} style={[styles.actionChip, { backgroundColor: colors.accent }]}>
               <Feather name="smartphone" size={13} color={colors.primary} />
               <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>Pay with QR</Text>
@@ -221,7 +221,7 @@ export function ChatView({ bookingId, myId, onClose }: Props) {
                 <View style={styles.proposalRows}>
                   <View style={styles.summaryRow}><Feather name="calendar" size={13} color={colors.mutedForeground} /><Text style={[styles.proposalText, { color: colors.foreground }]}>{dayLabel(proposal.date)} · {proposal.slot}</Text></View>
                   {proposal.area ? <View style={styles.summaryRow}><Feather name="map-pin" size={13} color={colors.mutedForeground} /><Text style={[styles.proposalText, { color: colors.foreground }]}>{proposal.area}</Text></View> : null}
-                  <View style={styles.summaryRow}><Feather name="credit-card" size={13} color={colors.mutedForeground} /><Text style={[styles.proposalText, { color: colors.foreground }]}>{formatCheckoutPrice(proposal.total)} · Pay after service</Text></View>
+                  <View style={styles.summaryRow}><Feather name="credit-card" size={13} color={colors.mutedForeground} /><Text style={[styles.proposalText, { color: colors.foreground }]}>{formatCheckoutPrice(proposal.total)} · {booking ? paymentMethodLabel(booking.paymentMethod) : 'Pay after service'}</Text></View>
                   {proposal.note ? <View style={styles.summaryRow}><Feather name="message-square" size={13} color={colors.mutedForeground} /><Text style={[styles.proposalText, { color: colors.foreground, fontWeight: '500' }]}>{proposal.note}</Text></View> : null}
                 </View>
                 {actionable ? (
