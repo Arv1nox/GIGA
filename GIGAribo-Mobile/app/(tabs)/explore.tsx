@@ -13,7 +13,7 @@ export default function ExploreScreen() {
   const params = useLocalSearchParams<{ category?: string }>();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(params.category ?? '');
-  const { favorites, toggleFavorite, location, allServices, refreshServices } = useMarketplace();
+  const { favorites, toggleFavorite, location, nearby: allServices, refreshServices } = useMarketplace();
 
   // Tabs stay mounted, so follow the category from Shop each time it changes (and clear it when none is passed).
   useEffect(() => {
@@ -75,12 +75,12 @@ export default function ExploreScreen() {
           </View>
         ) : (
           allServices.length === 0
-            ? <EmptyState icon="search" title="No services yet" message="Local providers are joining Gibo. Check back soon." />
+            ? <EmptyState icon="search" title="No services at this address" message="Try a different address or check back later." action="Change address" onAction={() => router.push('/location')} />
             : <EmptyState icon="search" title="No matching services" message="Try another search or clear the category filter." action="Clear filters" onAction={() => { setQuery(''); setSelected(''); }} />
         )}
         <View style={[styles.hint, { backgroundColor: colors.accent }]}>
           <Feather name="map-pin" size={14} color={colors.primary} />
-          <Text style={[styles.hintText, { color: colors.foreground }]}>Services around {location}</Text>
+          <Text style={[styles.hintText, { color: colors.foreground }]}>Serving {location}</Text>
         </View>
       </ScrollView>
     </Page>

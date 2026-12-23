@@ -9,14 +9,12 @@ import { useColors } from '@/hooks/useColors';
 import { ActionButton, BrandMark, FormField, IconButton, Page } from '@/components/MarketplaceUI';
 import { ProviderUploadField, type PickedProviderFile } from '@/components/ProviderUploadField';
 import { TermsAgreement } from '@/components/TermsAgreement';
-import { useMarketplace } from '@/context/MarketplaceContext';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { supabase } from '@/lib/supabase';
 import { queueProviderDocuments, uploadPendingProviderDocuments, type ProviderDocument } from '@/lib/providerDocuments';
 
 export default function RegisterProviderScreen() {
   const colors = useColors();
-  const { updateProfile } = useMarketplace();
 
   const [business, setBusiness] = useState('');
   const [name, setName] = useState('');
@@ -140,13 +138,12 @@ export default function RegisterProviderScreen() {
         return;
       }
 
-      updateProfile({ name: cleanName, email: cleanEmail, phone: cleanPhone });
       Alert.alert(
         'Provider account created',
         documentsUploaded
           ? 'Your private registration files were uploaded. Set your service location, then add the services you offer.'
           : 'Your account is ready, but private files could not upload yet. Check that the provider-verification storage setup is installed. Set your service location to continue.',
-        [{ text: 'Continue', onPress: () => router.replace({ pathname: '/location', params: { onboarding: '1', next: '/add-service' } }) }]
+        [{ text: 'Continue', onPress: () => router.replace('/add-service') }]
       );
     } catch (error) {
       Alert.alert('Something went wrong', error instanceof Error ? error.message : 'Please try again.');

@@ -1,3 +1,4 @@
+import { covers, type Address } from './addresses';
 import { supabase } from '@/lib/supabase';
 import { ALL_DAYS, getWorkingHours, type Service } from '@/constants/marketplace';
 
@@ -132,4 +133,13 @@ export async function updateRemoteService(service: Service) {
 export async function deleteRemoteService(id: string) {
   const { error } = await supabase.from('services').delete().eq('id', id);
   if (error) throw error;
+}
+
+/** Check fresh coverage before sending a request instead of trusting the cached listing. */
+export async function verifyCoverage(id: string, destination: Address) {
+  const { data, error } = await supabase.from('services').select('area, service_areas, active').eq('id', id).maybeSingle();
+  if (error) throw new Error('Could not check coverage. Check your connection and try again.');
+  if (!data?.active || !covers({ area: data.area, serviceAreas: data.service_areas ?? [] }, destination)) {
+    throw new Error('This provider no longer serves your address.');
+  }
 }

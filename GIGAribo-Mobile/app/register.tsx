@@ -12,13 +12,11 @@ import {
   Page,
 } from '@/components/MarketplaceUI';
 import { TermsAgreement } from '@/components/TermsAgreement';
-import { useMarketplace } from '@/context/MarketplaceContext';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { supabase } from '@/lib/supabase';
 
 export default function RegisterScreen() {
   const colors = useColors();
-  const { updateProfile } = useMarketplace();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -94,13 +92,8 @@ export default function RegisterScreen() {
         return;
       }
 
-      updateProfile({
-        name: cleanName,
-        email: cleanEmail,
-        phone: cleanPhone,
-      });
 
-      router.replace({ pathname: '/location', params: { onboarding: '1' } });
+      router.replace('/(tabs)/shop');
     } catch (error) {
       Alert.alert(
         'Something went wrong',

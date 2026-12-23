@@ -3,21 +3,20 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useColors } from '@/hooks/useColors';
-import { ActionButton, BrandMark, FormField, IconButton, Page } from '@/components/MarketplaceUI';
-import { useMarketplace } from '@/context/MarketplaceContext';
+import { ActionButton, BrandMark, FormField, Page } from '@/components/MarketplaceUI';
+
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { supabase } from '@/lib/supabase';
 
 export default function LoginScreen() {
   const colors = useColors();
-  const { profile, updateProfile } = useMarketplace();
   const { redirect } = useLocalSearchParams<{ redirect?: string }>();
-  const [email, setEmail] = useState(profile.email);
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const passwordRef = useRef<TextInput>(null);
 
-  const hasRedirect = typeof redirect === 'string' && redirect.startsWith('/');
+  const hasRedirect = typeof redirect === 'string' && /^\/(?:service\/|provider\/|chat\/|settings\/|shop$|explore$|requests$|account$|favourites$|\(tabs\)\/|bookings$|add-service$|my-services$)/.test(redirect);
 
   async function signIn() {
     if (loading) return;
@@ -35,36 +34,14 @@ export default function LoginScreen() {
       Alert.alert('Could not sign in', error.message);
       return;
     }
-    updateProfile({
-      ...profile,
-      // Use the full name entered at sign-up (saved in Supabase), falling back to the email prefix.
-      name: profile.name === 'Guest'
-        ? String(data.user?.user_metadata?.name ?? '').trim() || email.split('@')[0]
-        : profile.name,
-      email: data.user?.email ?? email.trim(),
-      phone: String(data.user?.user_metadata?.phone ?? profile.phone ?? ''),
-    });
-    const isProvider = data.user?.user_metadata?.role === 'provider';
-    if (data.user?.user_metadata?.location_prompt_pending === true && !hasRedirect) {
-      router.replace({
-        pathname: '/location',
-        params: { onboarding: '1', next: isProvider ? '/add-service' : '/(tabs)/shop' },
-      });
-      return;
-    }
-    if (isProvider && !hasRedirect) {
-      router.replace('/(tabs)/requests'); // providers start on their services
-    } else if (hasRedirect && router.canGoBack()) {
-      router.back(); // return to the screen that sent them here
-    } else {
-      router.replace((hasRedirect ? redirect : '/(tabs)/shop') as Href);
-    }
+    const provider = data.user.user_metadata?.role === 'provider';
+    const target = provider ? (data.user.user_metadata.location_prompt_pending ? '/add-service' : '/(tabs)/requests') : '/(tabs)/shop';
+    router.replace((hasRedirect ? redirect : target) as Href);
   }
 
   return (
     <Page>
       <KeyboardAwareScrollViewCompat contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" bottomOffset={72}>
-        <IconButton icon="chevron-left" accessibilityLabel="Back" onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/shop')} />
         <View style={styles.logo}><BrandMark /></View>
         <Text style={[styles.title, { color: colors.foreground }]}>Sign in to Gibo</Text>
         <Text style={[styles.copy, { color: colors.mutedForeground }]}>Use your Gmail or account email and password.</Text>

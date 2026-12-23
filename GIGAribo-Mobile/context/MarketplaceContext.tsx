@@ -1,3 +1,5 @@
+import { addressText, covers, nearbyServices, selectAddress, type Address } from '@/lib/addresses';
+import { loadBook, saveBook, type Book } from '@/lib/addressStore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -20,7 +22,7 @@ import {
   isPaymentMethod,
 } from '@/constants/marketplace';
 import { useAuth } from '@/context/AuthContext';
-import { deleteRemoteService, fetchRemoteServices, insertRemoteService, updateRemoteService, uploadServiceImage } from '@/lib/remoteServices';
+import { verifyCoverage, deleteRemoteService, fetchRemoteServices, insertRemoteService, updateRemoteService, uploadServiceImage } from '@/lib/remoteServices';
 import {
   cancelRemoteBooking,
   fetchCustomerBookings,
@@ -38,7 +40,6 @@ import { fetchMyRatings, fetchRatingStats, insertRemoteRating, type RatingStat }
 import { supabase } from '@/lib/supabase';
 
 type MarketplaceState = {
-  location: string;
   favorites: string[];
   requests: ServiceRequest[];
   profile: Profile;
@@ -103,7 +104,14 @@ type MarketplaceContextValue = MarketplaceState & {
   refreshBookings: () => Promise<Booking[]>;
   markBookingsSeen: (list?: Booking[]) => Promise<void>;
   updateBookingStatus: (bookingId: string, status: BookingStatus) => Promise<void>;
-  setLocation: (location: string) => void;
+  location: string;
+  addresses: Address[];
+  bookReady: boolean;
+  bookError: boolean;
+  retryBook: () => void;
+  localBook: boolean;
+  saveAddress: (address: Address) => Promise<void>;
+  nearby: Service[];
   toggleFavorite: (serviceId: string) => void;
   addRequest: (serviceId: string, serviceArea?: string) => Promise<string>;
   /** Books a service in one step with a chosen date & time slot (or flexible slot), syncing directly to Supabase. */
@@ -126,11 +134,9 @@ type MarketplaceContextValue = MarketplaceState & {
   signOut: () => Promise<void>;
 };
 
-// Kept as-is so people's saved requests and favourites survive the update.
-const STORAGE_KEY = 'gigaribo-prototype-v1';
+const legacyKey = 'gigaribo-prototype-v1';
 const emptyProfile: Profile = { name: 'Guest', email: '', phone: '' };
 const initialState: MarketplaceState = {
-  location: 'Bagumbayan Sur, Naga City',
   favorites: [],
   requests: [],
   profile: emptyProfile,
@@ -183,25 +189,75 @@ const MarketplaceContext = createContext<MarketplaceContextValue | null>(null);
 
 export function MarketplaceProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<MarketplaceState>(initialState);
-  const [hydrated, setHydrated] = useState(false);
+  const { session, isProvider } = useAuth();
+  const sessionUser = session?.user.id ?? null;
+  const STORAGE_KEY = `${legacyKey}:${sessionUser ?? 'guest'}`;
+  const currentOwner = useRef(sessionUser);
+  currentOwner.current = sessionUser;
+  const [loadedKey, setLoadedKey] = useState('');
+  const hydrated = loadedKey === STORAGE_KEY;
+  const [storedBook, setBook] = useState<Book>();
+  const [failedOwner, setFailedOwner] = useState('');
+  const [attempt, retry] = useState(0);
+  const book = storedBook?.owner === sessionUser ? storedBook : undefined;
+  const selected = book?.addresses[0];
+  const location = selected ? addressText(selected) : '';
+  useEffect(() => {
+    let active = true;
+    setBook(undefined);
+    setFailedOwner('');
+    if (sessionUser)
+      loadBook(sessionUser)
+        .then((value) => {
+          if (active) setBook(value);
+        })
+        .catch(() => {
+          if (active) setFailedOwner(sessionUser);
+        });
+    return () => {
+      active = false;
+    };
+  }, [sessionUser, attempt]);
 
   useEffect(() => {
     let active = true;
-    AsyncStorage.getItem(STORAGE_KEY)
+    setState(initialState);
+    setBookings([]);
+    setBookingAlert(null);
+    setRequestAlert(null);
+    setAwaitingConfirmation([]);
+    const user = session?.user;
+    async function readScoped() {
+      const raw = await AsyncStorage.getItem(STORAGE_KEY);
+      if (raw || !user?.email) return raw;
+      const legacy = await AsyncStorage.getItem(legacyKey);
+      // Never assign anonymous history to the next person on a shared phone.
+      if (legacy && JSON.parse(legacy)?.profile?.email?.toLowerCase() === user.email.toLowerCase()) return legacy;
+      return null;
+    }
+    readScoped()
       .then((raw) => {
-        if (!active || !raw) return;
-        const saved = JSON.parse(raw) as Partial<MarketplaceState>;
+        if (!active) return;
+        const saved = JSON.parse(raw || '{}') as Partial<MarketplaceState> & { location?: string };
+        delete saved.location;
+        if (user && (!saved.profile || saved.profile.name === 'Guest'))
+          saved.profile = {
+            name: String(user.user_metadata?.name || user.email?.split('@')[0] || 'Guest'),
+            email: user.email || '',
+            phone: String(user.user_metadata?.phone || ''),
+          };
         const requests = Array.isArray(saved.requests)
           ? saved.requests.map((request) => {
               // Older saved requests used "(demo)" in their status; keep them under the new names.
               const old = String(request.status);
               return {
                 ...request,
-                status: (old === 'Placed' || old === 'Placed (demo)') && request.checkout
-                  ? 'Placed' as const
-                  : old === 'Cancelled' || old === 'Cancelled (demo)'
-                    ? 'Cancelled' as const
-                    : 'Pending checkout' as const,
+                status:
+                  (old === 'Placed' || old === 'Placed (demo)') && request.checkout
+                    ? ('Placed' as const)
+                    : old === 'Cancelled' || old === 'Cancelled (demo)'
+                      ? ('Cancelled' as const)
+                      : ('Pending checkout' as const),
               };
             })
           : [];
@@ -216,15 +272,12 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         if (active) setState(initialState);
       })
       .finally(() => {
-        if (active) setHydrated(true);
+        if (active) setLoadedKey(STORAGE_KEY);
       });
     return () => {
       active = false;
     };
-  }, []);
-
-  const { session, isProvider } = useAuth();
-  const sessionUser = session?.user.id ?? null;
+  }, [STORAGE_KEY]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const bookingsRef = useRef<Booking[]>(bookings);
   bookingsRef.current = bookings;
@@ -462,6 +515,15 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
   // Keep the lookup helpers in constants/marketplace.ts aware of services providers added.
   setCustomMarketplace(ratedCustomServices);
 
+  async function checkDestination(service: Service | undefined, area?: string) {
+    if (!service || !selected || !sessionUser || !covers(service, selected) || (area && area !== location)) {
+      throw new Error('This service is unavailable for that address. Choose a covered address and start a new request.');
+    }
+    await verifyCoverage(service.id, selected);
+    if (currentOwner.current !== sessionUser) throw new Error('Account changed.');
+    return location;
+  }
+
   const value = useMemo<MarketplaceContextValue>(() => ({
     ...state,
     customServices: ratedCustomServices,
@@ -568,6 +630,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       } catch {
         return; // database not set up yet or offline: keep what we have
       }
+      if (currentOwner.current !== sessionUser) return;
       setState((previous) => {
         const remoteIds = new Set(remote.map((item) => item.id));
         // Keep services that only live on this device; everything else comes from the database.
@@ -643,7 +706,20 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
         throw new Error('Could not update this booking. Check your connection and try again.');
       }
     },
-    setLocation: (location) => save({ ...state, location }),
+    location,
+    addresses: book?.addresses ?? [],
+    bookReady: !!book,
+    bookError: failedOwner === sessionUser,
+    retryBook: () => retry((n) => n + 1),
+    localBook: !!book?.local,
+    saveAddress: async (address) => {
+      if (!book) throw new Error('Wait for your addresses to load.');
+      const updated = { ...book, addresses: selectAddress(book.addresses, address) };
+      await saveBook(updated);
+      if (currentOwner.current !== book.owner) throw new Error('Account changed.');
+      setBook(updated);
+    },
+    nearby: nearbyServices(getAllServices(), selected),
     toggleFavorite: (serviceId) => {
       const favorites = state.favorites.includes(serviceId)
         ? state.favorites.filter((id) => id !== serviceId)
@@ -652,6 +728,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     },
     addRequest: async (serviceId, serviceArea) => {
       if (!getService(serviceId)) throw new Error('Service not found.');
+      serviceArea = await checkDestination(getService(serviceId), serviceArea);
       const request: ServiceRequest = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         serviceId,
@@ -688,7 +765,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       }
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const finalSlot = isFlexible ? `${FLEXIBLE_SLOT} ${id}` : details.timeSlot;
-      const resolvedArea = serviceArea ?? service.area;
+      const resolvedArea = await checkDestination(service, serviceArea);
       let providerNotified = false;
       if (service.ownerId) {
         const meta = session.user.user_metadata ?? {};
@@ -737,9 +814,10 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       if (!service) throw new Error('Service not found.');
       if (!session || !service.ownerId) throw new Error('This provider cannot be reached in chat yet.');
       if (service.ownerId === session.user.id) throw new Error('You cannot book your own service.');
+      serviceArea = await checkDestination(service, serviceArea);
       const text = firstMessage.trim();
-      // One open chat per service: pick up where the customer left off instead of starting another.
-      const existing = state.requests.find((item) => item.serviceId === serviceId && item.status === 'Placed' && item.providerNotified &&
+      // One open chat per service and address: pick up where the customer left off instead of starting another.
+      const existing = state.requests.find((item) => item.serviceId === serviceId && item.serviceArea === serviceArea && item.status === 'Placed' && item.providerNotified &&
         !['completed', 'declined', 'cancelled'].includes(item.providerStatus ?? ''));
       if (existing) {
         let messageSent = false;
@@ -829,6 +907,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       }
       validateSchedule(service, details);
       const total = service.price;
+      const destination = await checkDestination(service, request.serviceArea);
       // A date and time that someone already booked is reserved for them (until the provider declines or cancels it).
       if (!isFlexibleSlot(details.timeSlot)) {
         const slotTaken = stateRef.current.requests.some((item) => item.id !== requestId && item.serviceId === service.id && item.status === 'Placed' &&
@@ -850,7 +929,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
             ownerId: service.ownerId,
             customerName: savedName || String(meta.full_name ?? meta.name ?? '').trim() || session.user.email || 'Customer',
             customerPhone: stateRef.current.profile.phone || String(meta.phone ?? meta.phone_number ?? ''),
-            serviceArea: request.serviceArea ?? service.area,
+            serviceArea: destination,
             scheduledDate: details.scheduledDate,
             timeSlot: details.timeSlot,
             paymentMethod: details.paymentMethod,
@@ -865,7 +944,7 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
       const next: MarketplaceState = {
         ...stateRef.current,
         requests: stateRef.current.requests.map((item) => item.id === requestId
-          ? { ...item, status: 'Placed', checkout: { ...details, total }, providerNotified, providerStatus: providerNotified ? 'new' as const : undefined }
+          ? { ...item, serviceArea: destination, status: 'Placed', checkout: { ...details, total }, providerNotified, providerStatus: providerNotified ? 'new' as const : undefined }
           : item),
       };
       stateRef.current = next;
@@ -912,11 +991,8 @@ export function MarketplaceProvider({ children }: { children: React.ReactNode })
     signOut: async () => {
       const { error } = await supabase.auth.signOut({ scope: 'local' });
       if (error) throw error;
-      const next = { ...state, profile: emptyProfile };
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      setState(next);
     },
-  }), [state, ratedCustomServices, myRatings, hydrated, bookings, bookingAlert, requestAlert, awaitingConfirmation, sessionUser, session]);
+  }), [book, failedOwner, state, ratedCustomServices, myRatings, hydrated, bookings, bookingAlert, requestAlert, awaitingConfirmation, sessionUser, session]);
 
   return <MarketplaceContext.Provider value={value}>{children}</MarketplaceContext.Provider>;
 }

@@ -271,7 +271,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
                 <View style={[styles.optionRow, { borderBottomColor: colors.border }]}>
                   <View style={[styles.rowIcon, { backgroundColor: colors.categoryGreen }]}><Feather name="map-pin" size={17} color={colors.primary} /></View>
                   <Text style={[styles.rowLabel, { color: colors.foreground }]}>Location</Text>
-                  <Text numberOfLines={1} style={[styles.rowValue, { color: colors.foreground }]}>{request.serviceArea}</Text>
+                  <Text style={[styles.rowValue, { color: colors.foreground, flex:1 }]}>{request.serviceArea}</Text>
                 </View>
               ) : null}
 
