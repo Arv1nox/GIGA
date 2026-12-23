@@ -1,0 +1,1 @@
+- [Render npm lockfile URLs](render-npm-lockfile-urls.md) — keep resolved tarball URLs publicly reachable; Replit's package firewall host does not resolve in Render builds.

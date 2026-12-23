@@ -7,7 +7,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useColors } from '@/hooks/useColors';
 import { ActionButton, BrandMark, FormField, IconButton, Page } from '@/components/MarketplaceUI';
 import { ProviderUploadField, type PickedProviderFile } from '@/components/ProviderUploadField';
-import { TermsAgreement } from '@/components/TermsAgreement';
+import { TermsAgreement, agreementRecord } from '@/components/TermsAgreement';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { useAuth } from '@/context/AuthContext';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
@@ -97,7 +97,7 @@ export default function BecomeProviderScreen() {
 
       // Same account, same email: just add the provider details and switch it to provider mode.
       const { error } = await supabase.auth.updateUser({
-        data: { role: 'provider', provider_enabled: true, business_name: cleanBusiness, base_area: cleanArea, phone: cleanPhone, about: about.trim() },
+        data: { ...agreementRecord(), role: 'provider', provider_enabled: true, business_name: cleanBusiness, base_area: cleanArea, phone: cleanPhone, about: about.trim() },
       });
       if (error) {
         Alert.alert('Could not set up your provider account', error.message);

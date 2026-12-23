@@ -6,7 +6,7 @@ import { Alert } from '@/lib/alert';
 import { useColors } from '@/hooks/useColors';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { useAuth } from '@/context/AuthContext';
-import { categories, formatPrice, getProvider, getService, type CheckoutDetails, type ServiceRequest } from '@/constants/marketplace';
+import { categories, formatPrice, getProviderById, getService, type CheckoutDetails, type ServiceRequest } from '@/constants/marketplace';
 import { ActionButton, HeartButton, IconButton, Page, ServiceImage, uiStyles } from '@/components/MarketplaceUI';
 import { RequestCheckout } from '@/components/RequestCheckout';
 import { ServiceReviewsModal } from '@/components/ServiceReviewsModal';
@@ -15,12 +15,12 @@ import { StartChatSheet } from '@/components/StartChatSheet';
 export default function ServiceDetailScreen() {
   const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { favorites, toggleFavorite, bookServiceDirectly, startChatRequest, hydrated, customServices, location } = useMarketplace();
+  const { favorites, toggleFavorite, bookServiceDirectly, startChatRequest, hydrated, customServices, location, nearby } = useMarketplace();
   // customServices is read so this screen re-renders when the shared list refreshes.
   void customServices;
   const { session } = useAuth();
   const service = getService(id);
-  const [area, setArea] = useState<string | null>(null);
+
   const [chatOpen, setChatOpen] = useState(false);
   const [bookingMode, setBookingMode] = useState<'checkout' | 'success' | null>(null);
   const [placedRequest, setPlacedRequest] = useState<ServiceRequest | null>(null);
@@ -52,12 +52,12 @@ export default function ServiceDetailScreen() {
   }
 
   const category = categories.find((item) => item.id === service.category);
-  const provider = getProvider(service.provider);
+  const provider = getProviderById(service.ownerId);
   const paused = service.active === false;
   // Only the provider who added a service can edit it.
   const isOwner = Boolean(session && service.ownerId && service.ownerId === session.user.id);
-  const chosenArea = area ?? location ?? (service.serviceAreas.length === 1 ? service.serviceAreas[0] : null);
-  const serviceLocationOptions = Array.from(new Set([location, ...service.serviceAreas].filter(Boolean)));
+  const chosenArea = location;
+  const available = nearby.some(item=>item.id===id);
 
   function openBooking() {
     if (!service) return;
@@ -181,40 +181,25 @@ export default function ServiceDetailScreen() {
           <View style={{ flex: 1 }}>
             <Text style={{ color: colors.mutedForeground, fontSize: 10, fontWeight: '800', letterSpacing: 1 }}>PROVIDER</Text>
             <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 14, fontWeight: '800', marginTop: 2 }}>{service.provider}</Text>
-            <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 2 }}>Available near {service.area}</Text>
+            <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 2 }}>View services & book together</Text>
           </View>
           <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
         </Pressable>
 
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Where should the provider go?</Text>
-          <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16 }}>
-            Use your saved address or choose another area. The provider will confirm availability.
-          </Text>
-          <View style={styles.chips}>
-            {serviceLocationOptions.map((item) => {
-              const selected = chosenArea === item;
-              return (
-                <Pressable
-                  key={item}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected }}
-                  onPress={() => setArea(item)}
-                  style={[styles.chip, { backgroundColor: selected ? colors.navy : colors.accent }]}
-                >
-                  <Feather name="map-pin" size={11} color={selected ? '#FFFFFF' : colors.primary} />
-                  <Text style={{ color: selected ? '#FFFFFF' : colors.foreground, fontSize: 11, fontWeight: '600' }}>{item}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Pressable accessibilityRole="button" onPress={()=>router.push('/location')} style={{backgroundColor:colors.accent,borderRadius:16,padding:14,gap:6}}>
+            <Text style={{color:colors.foreground,lineHeight:20}}>{location}</Text>
+            <Text style={{color:colors.primary,fontWeight:'700'}}>Change address</Text>
+          </Pressable>
+          {!available && !isOwner && <Text style={{color:colors.destructive}}>Not available at this address. Coverage: {service.serviceAreas.join(' · ') || service.area}</Text>}
         </View>
 
         <View style={{ marginTop: 24 }}>
           <ActionButton
             label={service.flexible ? 'Chat with provider' : 'Book service'}
             icon={service.flexible ? 'message-circle' : 'calendar'}
-            disabled={paused || isOwner}
+            disabled={paused || isOwner || !available}
             onPress={openBooking}
           />
           <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 10 }}>

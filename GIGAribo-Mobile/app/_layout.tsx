@@ -17,7 +17,8 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider } from '@/context/AuthContext';
-import { MarketplaceProvider } from '@/context/MarketplaceContext';
+import { MarketplaceProvider, useMarketplace } from '@/context/MarketplaceContext';
+import { Access } from '@/components/Access';
 import { BookingAlerts } from '@/components/BookingAlerts';
 import { useColors } from '@/hooks/useColors';
 
@@ -26,10 +27,21 @@ SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
+function Alerts() {
+  const { bookReady, addresses } = useMarketplace();
+  return bookReady && addresses.length ? <BookingAlerts /> : null;
+}
 function RootLayoutNav() {
   const colors = useColors();
   return (
-    <Stack screenOptions={{ headerShown: false, headerBackTitle: 'Back', contentStyle: { backgroundColor: colors.background } }}>
+    <Stack
+      screenLayout={({ route, children }) => <Access name={route.name}>{children}</Access>}
+      screenOptions={{
+        headerShown: false,
+        headerBackTitle: 'Back',
+        contentStyle: { backgroundColor: colors.background },
+      }}
+    >
       <Stack.Screen name="index" options={{ animation: 'fade', contentStyle: { backgroundColor: '#020B1F' } }} />
       <Stack.Screen name="welcome" options={{ animation: 'fade' }} />
       <Stack.Screen name="register" />
@@ -60,9 +72,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     let active = true;
-    const images = [
-      require('@/assets/images/cleaning-banner.jpg'),
-    ];
+    const images = [require('@/assets/images/cleaning-banner.jpg')];
     const imageUris = images
       .map((image) => {
         if (typeof Image.resolveAssetSource === 'function') return Image.resolveAssetSource(image).uri;
@@ -72,7 +82,7 @@ export default function RootLayout() {
       .filter((uri): uri is string => Boolean(uri));
     void Promise.all([
       Feather.loadFont(),
-      ...imageUris.map((uri) => typeof Image.prefetch === 'function' ? Image.prefetch(uri) : Promise.resolve()),
+      ...imageUris.map((uri) => (typeof Image.prefetch === 'function' ? Image.prefetch(uri) : Promise.resolve())),
     ])
       .catch(() => undefined)
       .finally(() => {
@@ -101,7 +111,7 @@ export default function RootLayout() {
                 <MarketplaceProvider>
                   <StatusBar style="dark" />
                   <RootLayoutNav />
-                  <BookingAlerts />
+                  <Alerts />
                 </MarketplaceProvider>
               </AuthProvider>
             </KeyboardProvider>

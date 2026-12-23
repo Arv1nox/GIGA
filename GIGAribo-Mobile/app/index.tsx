@@ -77,7 +77,7 @@ export default function LoadingScreen() {
       Animated.timing(progress, { toValue: 1, duration: 250, easing: Easing.out(Easing.quad), useNativeDriver: false }),
       Animated.timing(leaving, { toValue: 0, duration: 300, delay: 150, useNativeDriver: NATIVE }),
     ]).start(() => {
-      router.replace(session ? '/(tabs)/shop' : '/login');
+      router.replace(session ? (session.user.user_metadata.role === 'provider' ? '/(tabs)/requests' : '/(tabs)/shop') : '/login');
     });
   }, [ready, loading, session, progress, leaving]);
 

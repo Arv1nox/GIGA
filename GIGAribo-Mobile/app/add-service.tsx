@@ -1,3 +1,5 @@
+import { PlacePicker } from '@/components/PlacePicker';
+import { cityLabel, places, parseAreas } from '@/lib/addresses';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Alert } from '@/lib/alert';
@@ -13,6 +15,7 @@ import { ALL_DAYS, categories, guessCategory, DEFAULT_WORK_END, DEFAULT_WORK_STA
 
 type FeatherName = React.ComponentProps<typeof Feather>['name'];
 
+const cityOptions = places.map(cityLabel).sort();
 const PRICE_IDEAS = [500, 850, 1200, 2000];
 const DAY_SHORTCUTS: { label: string; days: number[] }[] = [
   { label: 'Every day', days: ALL_DAYS },
@@ -130,7 +133,7 @@ export default function AddServiceScreen() {
   const [subtitle, setSubtitle] = useState(editing && editing.subtitle !== editing.title ? editing.subtitle : '');
   const [price, setPrice] = useState(editing ? String(editing.price) : '');
   const [area, setArea] = useState(editing?.area ?? String(meta.base_area ?? 'Naga City'));
-  const [areas, setAreas] = useState(editing ? editing.serviceAreas.join(', ') : '');
+  const [areas, setAreas] = useState(editing ? editing.serviceAreas.join('; ') : '');
   // Optional photo: starts as the saved one when editing. `imageChanged` is true once a new one is picked or it is removed.
   const [image, setImage] = useState<string | null>(editing?.imageUrl ?? null);
   const [imageType, setImageType] = useState<string | null>(null);
@@ -202,10 +205,7 @@ export default function AddServiceScreen() {
     const cleanTitle = title.trim();
     const cleanSubtitle = subtitle.trim();
     const cleanArea = area.trim();
-    const serviceAreas = areas
-      .split(',')
-      .map((item) => item.trim())
-      .filter((item, index, all) => item.length > 0 && all.indexOf(item) === index);
+    const serviceAreas = parseAreas(areas);
 
     if (cleanTitle.length < 3) {
       Alert.alert('Name your service', 'Give your service a short name, for example "Aircon cleaning".');
@@ -381,17 +381,20 @@ export default function AddServiceScreen() {
           onSubmitEditing={() => areasRef.current?.focus()}
           submitBehavior="submit"
         />
+        <PlacePicker label="Find your base city" value="" options={cityOptions} onPick={setArea} />
         <FormField
           label="Barangays or towns you cover"
           value={areas}
           onChangeText={setAreas}
-          placeholder="Abella, Triangulo, Pili (separate with commas)"
+          placeholder="Abella; Triangulo; Pili, Camarines Sur"
           autoCapitalize="words"
           inputRef={areasRef}
           returnKeyType="go"
           onSubmitEditing={saveService}
         />
 
+        <Text style={{color:colors.mutedForeground,fontSize:12,lineHeight:18}}>Separate areas with semicolons. Bare barangay names refer to your base city. Leave blank to cover only your base area.</Text>
+        <PlacePicker label="Add a city to coverage" options={cityOptions} value="" onPick={city=>setAreas(old=>old.trim()?`${old.trim()}; ${city}`:city)} />
         <View style={{ gap: 10 }}>
           <Text style={[styles.label, { color: colors.mutedForeground }]}>How do you take jobs?</Text>
           {[

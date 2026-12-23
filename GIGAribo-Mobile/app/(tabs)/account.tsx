@@ -68,7 +68,7 @@ export default function AccountScreen() {
     try {
       await signOut();
       setSignOutVisible(false);
-      router.replace('/welcome');
+      router.replace('/login');
     } catch {
       setSignOutError('Could not sign out right now. Please try again.');
     } finally {
@@ -179,7 +179,7 @@ export default function AccountScreen() {
             </View>
             <Text style={[styles.modalTitle, { color: colors.foreground }]}>Sign out of this account?</Text>
             <Text style={[styles.modalCopy, { color: colors.mutedForeground }]}>
-              Your profile details will be cleared from this device. Saved favourites and requests will stay.
+              Your saved addresses, favourites and requests will be available when you sign back in.
             </Text>
             {signOutError ? <Text accessibilityRole="alert" style={[styles.modalError, { color: colors.destructive }]}>{signOutError}</Text> : null}
             <Pressable

@@ -2,7 +2,8 @@ export type Category = {
   id: string;
   title: string;
   icon: string;
-  tone: 'categoryBlue' | 'categoryGreen' | 'categoryPeach' | 'categoryPink' | 'categoryLavender' | 'categoryYellow';
+  tone:
+    'categoryBlue' | 'categoryGreen' | 'categoryPeach' | 'categoryPink' | 'categoryLavender' | 'categoryYellow';
 };
 
 export type Service = {
@@ -64,10 +65,16 @@ export function formatHour(hour: number) {
  */
 export function getWorkingHours(service?: Pick<Service, 'workStart' | 'workEnd' | 'workStartMin' | 'workEndMin'>) {
   const toMinutes = (minutes: number | undefined, hour: number | undefined, fallbackHour: number) =>
-    Number.isInteger(minutes) ? (minutes as number) : Number.isInteger(hour) ? (hour as number) * 60 : fallbackHour * 60;
+    Number.isInteger(minutes)
+      ? (minutes as number)
+      : Number.isInteger(hour)
+        ? (hour as number) * 60
+        : fallbackHour * 60;
   const start = toMinutes(service?.workStartMin, service?.workStart, DEFAULT_WORK_START);
   const end = toMinutes(service?.workEndMin, service?.workEnd, DEFAULT_WORK_END);
-  return start >= 0 && end <= 1440 && end - start >= 60 ? { start, end } : { start: DEFAULT_WORK_START * 60, end: DEFAULT_WORK_END * 60 };
+  return start >= 0 && end <= 1440 && end - start >= 60
+    ? { start, end }
+    : { start: DEFAULT_WORK_START * 60, end: DEFAULT_WORK_END * 60 };
 }
 
 /** Requests for flexible (commission) services carry this instead of a real time, e.g. "Flexible <request id>". */
@@ -103,7 +110,8 @@ export function formatWorkingDays(days: number[]) {
   if (ordered.length === 0) return 'No days selected';
   const first = ordered[0];
   const last = ordered[ordered.length - 1];
-  const consecutive = ordered.length > 2 && WEEKDAYS.indexOf(last) - WEEKDAYS.indexOf(first) === ordered.length - 1;
+  const consecutive =
+    ordered.length > 2 && WEEKDAYS.indexOf(last) - WEEKDAYS.indexOf(first) === ordered.length - 1;
   return consecutive ? `${first.short} to ${last.short}` : ordered.map((day) => day.short).join(', ');
 }
 
@@ -118,7 +126,9 @@ export function getServiceSlots(service?: Pick<Service, 'workStart' | 'workEnd' 
 /** Parses a formatted time like "8:00 AM" or "3:30 PM" into minutes after midnight, or null if not recognized. */
 export function parseSlotMinutes(slot?: string | null): number | null {
   if (!slot || isFlexibleSlot(slot)) return null;
-  const match = String(slot).trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  const match = String(slot)
+    .trim()
+    .match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
   if (!match) return null;
   const rawHour = Number(match[1]);
   const minute = Number(match[2]);
@@ -128,8 +138,20 @@ export function parseSlotMinutes(slot?: string | null): number | null {
   return hour24 * 60 + minute;
 }
 
+// Work in Philippine wall-clock time even when booking from overseas.
+export function manilaNow() {
+  const date = new Date(Date.now() + 8 * 3600000);
+  return new Date(
+    date.getUTCFullYear(),
+    date.getUTCMonth(),
+    date.getUTCDate(),
+    date.getUTCHours(),
+    date.getUTCMinutes(),
+  );
+}
+
 /** True when a YYYY-MM-DD date + time slot is in the past (or starts within `minLeadMinutes` from now). */
-export function isSlotPast(date: string, slot: string, minLeadMinutes = 30, now = new Date()): boolean {
+export function isSlotPast(date: string, slot: string, minLeadMinutes = 30, now = manilaNow()): boolean {
   const parsed = new Date(`${date}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return true;
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -165,7 +187,18 @@ export type Provider = {
   responseTime: string;
 };
 
+export type BookingItem = Pick<Service, 'title' | 'price' | 'category' | 'subtitle'> & {
+  service_id: string;
+  position: number;
+};
 export type ServiceRequest = {
+  items?: BookingItem[];
+  customerName?: string;
+  customerPhone?: string;
+  providerName?: string;
+  ownerId?: string;
+  serviceTitle?: string;
+  notes?: string;
   id: string;
   serviceId: string;
   /** The service area (barangay / town) the customer picked for this request. */
@@ -188,11 +221,34 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 /** 'Pay after service' is what older requests were saved with, so it stays valid. */
 export type StoredPaymentMethod = PaymentMethod | 'Pay after service';
 
-export const PAYMENT_METHOD_INFO: Record<PaymentMethod, { label: string; hint: string; icon: 'dollar-sign' | 'smartphone' | 'credit-card'; usesQr: boolean }> = {
-  Cash: { label: 'Cash', hint: 'Hand the payment to the provider after the service.', icon: 'dollar-sign', usesQr: false },
-  GCash: { label: 'GCash', hint: "Scan the provider's GCash QR once the request is accepted.", icon: 'smartphone', usesQr: true },
-  Maya: { label: 'Maya', hint: "Scan the provider's Maya QR once the request is accepted.", icon: 'smartphone', usesQr: true },
-  Card: { label: 'Card (Visa / debit)', hint: "Pay with your card on the provider's own card terminal or payment link.", icon: 'credit-card', usesQr: false },
+export const PAYMENT_METHOD_INFO: Record<
+  PaymentMethod,
+  { label: string; hint: string; icon: 'dollar-sign' | 'smartphone' | 'credit-card'; usesQr: boolean }
+> = {
+  Cash: {
+    label: 'Cash',
+    hint: 'Hand the payment to the provider after the service.',
+    icon: 'dollar-sign',
+    usesQr: false,
+  },
+  GCash: {
+    label: 'GCash',
+    hint: "Scan the provider's GCash QR once the request is accepted.",
+    icon: 'smartphone',
+    usesQr: true,
+  },
+  Maya: {
+    label: 'Maya',
+    hint: "Scan the provider's Maya QR once the request is accepted.",
+    icon: 'smartphone',
+    usesQr: true,
+  },
+  Card: {
+    label: 'Card (Visa / debit)',
+    hint: "Pay with your card on the provider's own card terminal or payment link.",
+    icon: 'credit-card',
+    usesQr: false,
+  },
 };
 
 /** Used when a provider has not chosen what they accept yet. */
@@ -214,6 +270,8 @@ export function methodUsesQr(method?: string | null) {
 }
 
 export type CheckoutDetails = {
+  notes?: string;
+  requestKey?: string;
   scheduledDate: string;
   timeSlot: string;
   paymentMethod: StoredPaymentMethod;
@@ -266,7 +324,11 @@ export const services: Service[] = [];
 let customServices: Service[] = [];
 let customProviders: Provider[] = [];
 
-const slugify = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const slugify = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 
 export function providerSlug(name: string) {
   return slugify(name) || 'provider';
@@ -277,10 +339,11 @@ export function setCustomMarketplace(nextServices: Service[]) {
   customServices = nextServices;
   const byName = new Map<string, Provider>();
   for (const service of nextServices) {
-    if (byName.has(service.provider)) continue;
+    const key = service.ownerId || providerSlug(service.provider);
+    if (byName.has(key)) continue;
     const category = categories.find((item) => item.id === service.category);
-    byName.set(service.provider, {
-      id: providerSlug(service.provider),
+    byName.set(key, {
+      id: key,
       name: service.provider,
       icon: category?.icon ?? 'briefcase',
       tagline: service.subtitle || service.title,
@@ -310,11 +373,15 @@ export function getProvider(name: string | undefined) {
 }
 
 export function getProviderById(id: string | undefined) {
-  return [...providers, ...customProviders].find((provider) => provider.id === id);
+  const list = [...providers, ...customProviders];
+  const legacy = list.filter((p) => providerSlug(p.name) === id);
+  return list.find((p) => p.id === id) ?? (legacy.length === 1 ? legacy[0] : undefined);
 }
 
 export function getProviderServices(providerName: string) {
-  return getAllServices().filter((service) => service.provider === providerName);
+  return getAllServices().filter(
+    (service) => (service.ownerId || providerSlug(service.provider)) === providerName,
+  );
 }
 
 export function getCustomServices() {
@@ -342,3 +409,31 @@ export function formatPrice(amount: number) {
 export function formatCheckoutPrice(amount: number) {
   return `₱${amount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
+// Keep bookings visible even after listings are edited or deleted.
+export function requestService(request?: ServiceRequest): Service | undefined {
+  const current = getService(request?.serviceId);
+  if (!request?.serviceTitle) return current;
+  return {
+    area: request.serviceArea || '',
+    serviceAreas: [],
+    rating: 0,
+    reviews: 0,
+    image: 'repair',
+    ...current,
+    id: request.serviceId,
+    title: request.serviceTitle,
+    price: request.checkout?.total ?? current?.price ?? 0,
+    category: request.items?.[0]?.category ?? current?.category ?? '',
+    subtitle: request.items?.[0]?.subtitle ?? current?.subtitle ?? '',
+    ownerId: request.ownerId,
+    provider: request.providerName || current?.provider || 'Provider',
+  };
+}
+
+export function commonSchedule(items: Service[]) {
+  const fixed = items.filter((s) => !s.flexible);
+  const slots = getServiceSlots(fixed[0]).filter((t) => fixed.every((s) => getServiceSlots(s).includes(t)));
+  const days = ALL_DAYS.filter((d) => fixed.every((s) => getWorkingDays(s).includes(d)));
+  return { slots, days };
+}
+export const subtotal = (items: Service[]) => items.reduce((sum, s) => sum + Math.round(s.price * 100), 0) / 100;

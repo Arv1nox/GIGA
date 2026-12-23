@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { useAuth } from '@/context/AuthContext';
-import { categories, getService } from '@/constants/marketplace';
+import { categories, requestService } from '@/constants/marketplace';
 
 import { Toast } from '@/components/Toast';
 import { GetStartedCard, GetStartedTour, useGetStartedTour } from '@/components/GetStartedTour';
@@ -30,25 +30,26 @@ const NOTICE_STORE = 'gigaribo-notices-v1';
 
 export default function ShopScreen() {
   const colors = useColors();
-  const { location, favorites, toggleFavorite, allServices, customServices, requests, myRatings } = useMarketplace();
+  const { location, favorites, toggleFavorite, nearby: allServices, requests, myRatings } = useMarketplace();
   const { session } = useAuth();
   const insets = useSafeAreaInsets();
   const featured = allServices.slice(0, 4);
   // Services providers added in the app, newest first (paused ones are hidden from customers).
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const activeCustom = customServices.filter((service) => service.active !== false);
+  const activeCustom = allServices;
   // Tapping a category on the home page narrows this list to that category only.
   const newFromProviders = selectedCategory ? activeCustom.filter((service) => service.category === selectedCategory) : activeCustom;
   const selectedTitle = categories.find((item) => item.id === selectedCategory)?.title;
   // Set by the service page after "Add to requests" to show the popup here.
   const { added, t } = useLocalSearchParams<{ added?: string; t?: string }>();
   const tour = useGetStartedTour();
+  const noticeKey=`${NOTICE_STORE}:${session?.user.id}`;
   const [notifOpen, setNotifOpen] = useState(false);
   // Which notifications the customer already read or dismissed (kept on the device).
   const [noticeStore, setNoticeStore] = useState<{ dismissed: string[]; read: string[] }>({ dismissed: [], read: [] });
   const [noticesLoaded, setNoticesLoaded] = useState(false);
   useEffect(() => {
-    AsyncStorage.getItem(NOTICE_STORE)
+    AsyncStorage.getItem(noticeKey)
       .then((raw) => {
         if (!raw) return;
         const saved = JSON.parse(raw) as { dismissed?: string[]; read?: string[] };
@@ -59,10 +60,10 @@ export default function ShopScreen() {
       })
       .catch(() => {})
       .finally(() => setNoticesLoaded(true));
-  }, []);
+  }, [noticeKey]);
   const updateNoticeStore = (next: { dismissed: string[]; read: string[] }) => {
     setNoticeStore(next);
-    void AsyncStorage.setItem(NOTICE_STORE, JSON.stringify(next));
+    void AsyncStorage.setItem(noticeKey, JSON.stringify(next));
   };
 
   // Notifications come from what happens to the customer's requests. Each event has its own id, so a dismissed
@@ -74,7 +75,7 @@ export default function ShopScreen() {
   const placedNotices: Notice[] = [];
   const addedNotices: Notice[] = [];
   for (const request of requests) {
-    const service = getService(request.serviceId);
+    const service = requestService(request);
     const name = service?.title ?? 'Your service';
     if (request.status === 'Pending checkout') {
       const id = `added-${request.id}`;
@@ -150,7 +151,7 @@ export default function ShopScreen() {
         <Pressable onPress={() => router.push('/(tabs)/explore')} style={styles.banner}>
           <ImageBackground source={bannerImage} resizeMode="cover" style={StyleSheet.absoluteFill} imageStyle={styles.bannerImage} />
           <LinearGradient colors={['rgba(22,34,73,0.02)', 'rgba(22,34,73,0.85)']} style={styles.bannerGradient}>
-            <View style={[styles.offerTag, { backgroundColor: colors.card }]}><Text style={[styles.offerTagText, { color: colors.foreground }]}>HOME SERVICES IN NAGA</Text></View>
+            <View style={[styles.offerTag, { backgroundColor: colors.card }]}><Text style={[styles.offerTagText, { color: colors.foreground }]}>LOCAL HOME SERVICES</Text></View>
             <Text style={[styles.bannerTitle, { color: '#FFFFFF' }]}>A little care{'\n'}goes a long way.</Text>
             <Text style={[styles.bannerCopy, { color: '#FFFFFF' }]}>Explore local home services</Text>
             <View style={[styles.bannerArrow, { backgroundColor: colors.card }]}><Feather name="arrow-up-right" size={17} color={colors.navy} /></View>
@@ -195,9 +196,9 @@ export default function ShopScreen() {
         ) : (
           <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={[styles.partnerIcon, { backgroundColor: colors.categoryBlue }]}><Feather name="search" size={20} color={colors.primary} /></View>
-            <Text style={[styles.partnerTitle, { color: colors.foreground, marginTop: 10 }]}>No services yet</Text>
-            <Text style={[styles.partnerCopy, { color: colors.mutedForeground }]}>Local providers are joining Gibo. Check back soon, or offer your own service.</Text>
-            <View style={{ marginTop: 12, alignSelf: 'stretch' }}><ActionButton label="Become a provider" secondary onPress={() => router.push(session ? '/become-provider' : '/register-provider')} /></View>
+            <Text style={[styles.partnerTitle, { color: colors.foreground, marginTop: 10 }]}>No services at this address</Text>
+            <Text style={[styles.partnerCopy, { color: colors.mutedForeground }]}>Try another saved address or check back as more providers join.</Text>
+            <View style={{ marginTop: 12, alignSelf: 'stretch' }}><ActionButton label="Change address" secondary onPress={() => router.push('/location')} /></View>
           </View>
         )}
 
