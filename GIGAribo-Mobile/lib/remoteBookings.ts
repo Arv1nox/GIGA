@@ -1,9 +1,12 @@
+import { isPaymentMethod, type ServiceRequest, type BookingItem, type Service } from '@/constants/marketplace';
 import { supabase } from '@/lib/supabase';
 
 export type BookingStatus = 'new' | 'confirmed' | 'completed' | 'declined' | 'cancelled';
 
 /** A customer's booking of a provider's service (a row in the Supabase `bookings` table, see supabase/bookings.sql). */
 export type Booking = {
+  items?: BookingItem[];
+  notes?: string;
   id: string;
   serviceId: string;
   serviceTitle: string;
@@ -25,6 +28,8 @@ export type Booking = {
 };
 
 type BookingRow = {
+  booking_items?: BookingItem[];
+  notes?: string;
   id: string;
   service_id: string;
   service_title: string;
@@ -46,6 +51,8 @@ type BookingRow = {
 
 function rowToBooking(row: BookingRow): Booking {
   return {
+    items: row.booking_items?.slice().sort((a, b) => a.position - b.position),
+    notes: row.notes,
     id: row.id,
     serviceId: row.service_id,
     serviceTitle: row.service_title,
@@ -59,49 +66,96 @@ function rowToBooking(row: BookingRow): Booking {
     timeSlot: row.time_slot,
     paymentMethod: row.payment_method,
     promoCode: row.promo_code,
-    total: row.total,
+    total: Number(row.total),
     status: row.status,
     seen: row.provider_seen,
     createdAt: row.created_at,
   };
 }
 
-/** What the customer's phone sends when they place a request. */
-export type NewBooking = Omit<Booking, 'customerId' | 'status' | 'seen' | 'createdAt' | 'promoCode'>;
-
-export async function insertRemoteBooking(booking: NewBooking) {
-  const { error } = await supabase.from('bookings').insert({
-    id: booking.id,
-    service_id: booking.serviceId,
-    service_title: booking.serviceTitle,
-    provider_name: booking.providerName,
-    owner_id: booking.ownerId,
-    customer_name: booking.customerName,
-    customer_phone: booking.customerPhone,
-    service_area: booking.serviceArea,
-    scheduled_date: booking.scheduledDate,
-    time_slot: booking.timeSlot,
-    payment_method: booking.paymentMethod,
-    promo_code: null, // promo codes are not used any more; the column stays for older bookings
-    total: booking.total,
-  });
-  // The database allows one active booking per provider, date and time (see supabase/reservations.sql).
-  if (error?.code === '23505') throw new Error('SLOT_TAKEN');
-  if (error) throw error;
+export function asRequest(b: Booking): ServiceRequest {
+  return {
+    id: b.id,
+    serviceId: b.serviceId,
+    serviceArea: b.serviceArea,
+    createdAt: b.createdAt,
+    customerName: b.customerName,
+    customerPhone: b.customerPhone,
+    ownerId: b.ownerId,
+    providerName: b.providerName,
+    items: b.items,
+    notes: b.notes,
+    serviceTitle: b.serviceTitle,
+    providerNotified: true,
+    providerStatus: b.status,
+    status: b.status === 'cancelled' ? 'Cancelled' : 'Placed',
+    checkout: {
+      scheduledDate: b.scheduledDate,
+      timeSlot: b.timeSlot,
+      total: b.total,
+      paymentMethod: isPaymentMethod(b.paymentMethod) ? b.paymentMethod : 'Pay after service',
+    },
+  };
 }
 
-/** Date and time slots a provider already has booked (and not declined or cancelled). Empty if the database is not set up yet. */
+export async function insertRemoteBooking(
+  booking: Pick<
+    Booking,
+    | 'id'
+    | 'ownerId'
+    | 'customerName'
+    | 'customerPhone'
+    | 'serviceArea'
+    | 'scheduledDate'
+    | 'timeSlot'
+    | 'paymentMethod'
+    | 'notes'
+  >,
+  items: Service[],
+) {
+  const { data, error } = await supabase.rpc('place_gibo_booking', {
+    p_id: booking.id,
+    p_owner: booking.ownerId,
+    p_items: items.map(({ id, title, price }) => ({ id, title, price })),
+    p_address: booking.serviceArea,
+    p_date: booking.scheduledDate,
+    p_slot: booking.timeSlot,
+    p_method: booking.paymentMethod,
+    p_name: booking.customerName,
+    p_phone: booking.customerPhone,
+    p_notes: booking.notes?.trim() || '',
+  });
+  if (error?.code === '23505' || error?.message === 'Invalid schedule')
+    throw new Error('That time is unavailable. Please choose a different date or time.');
+  if (error?.message === 'Listing changed' || error?.message === 'Outside coverage')
+    throw new Error('A price, listing or service area changed. Close checkout and refresh the services.');
+  if (error?.message === 'Address changed')
+    throw new Error('Your saved address changed. Reopen the app to check it.');
+  if (error?.message === 'Payment method changed')
+    throw new Error('The payment options changed. Please reopen checkout.');
+  if (error?.message === 'Open chat exists' || error?.message === 'Request already used')
+    throw new Error('Check Requests for the existing booking before continuing.');
+  if (error?.code === 'PGRST202') throw new Error('Booking setup is not complete. Please contact support.');
+  if (error || !data?.id || data.booking_items?.length !== items.length)
+    throw new Error('Could not verify your booking. Check Requests or retry with the same details.');
+  return asRequest(rowToBooking(data));
+}
+
+/** Date and time slots a provider already has booked (and not declined or cancelled). */
 export async function fetchTakenSlots(ownerId: string): Promise<{ date: string; slot: string }[]> {
-  const { data, error } = await supabase.rpc('taken_slots', { p_owner: ownerId });
-  if (error) return [];
-  return ((data ?? []) as { scheduled_date: string; time_slot: string }[]).map((row) => ({ date: String(row.scheduled_date).slice(0, 10), slot: row.time_slot }));
+  const { data, error } = await supabase.rpc('gibo_slots', { p_owner: ownerId });
+  if (error) throw error;
+  return ((data ?? []) as { scheduled_date: string; time_slot: string }[]).map((row) => ({
+    date: String(row.scheduled_date).slice(0, 10),
+    slot: row.time_slot,
+  }));
 }
 
 /** Bookings for the signed-in provider's services, newest first. */
 export async function fetchProviderBookings(ownerId: string): Promise<Booking[]> {
   const { data, error } = await supabase
     .from('bookings')
-    .select('*')
+    .select('*, booking_items(*)')
     .eq('owner_id', ownerId)
     .order('created_at', { ascending: false });
   if (error) throw error;
@@ -109,7 +163,7 @@ export async function fetchProviderBookings(ownerId: string): Promise<Booking[]>
 }
 
 export async function setRemoteBookingStatus(id: string, status: BookingStatus) {
-  const { error } = await supabase.from('bookings').update({ status }).eq('id', id);
+  const { error } = await supabase.from('bookings').update({ status }).eq('id', id).select('id').single();
   if (error?.code === '23505') throw new Error('SLOT_TAKEN');
   if (error) throw error;
 }
@@ -124,7 +178,7 @@ export async function markRemoteBookingsSeen(ids: string[]) {
 export async function fetchCustomerBookings(customerId: string): Promise<Booking[]> {
   const { data, error } = await supabase
     .from('bookings')
-    .select('*')
+    .select('*, booking_items(*)')
     .eq('customer_id', customerId)
     .order('created_at', { ascending: false });
   if (error) throw error;
@@ -136,7 +190,14 @@ export async function fetchCustomerBookings(customerId: string): Promise<Booking
 }
 
 /** What the customer's phone keeps in step with the shared booking: the provider's answer plus the agreed date, time, area and price. */
-export type CustomerBookingState = { id: string; status: BookingStatus; scheduledDate: string; timeSlot: string; serviceArea: string; total: number };
+export type CustomerBookingState = {
+  id: string;
+  status: BookingStatus;
+  scheduledDate: string;
+  timeSlot: string;
+  serviceArea: string;
+  total: number;
+};
 
 /** The signed-in customer's own bookings, with the provider's current answer and the agreed details. */
 export async function fetchCustomerBookingStatuses(customerId: string): Promise<CustomerBookingState[]> {
@@ -153,7 +214,7 @@ export async function fetchCustomerBookingStatuses(customerId: string): Promise<
 
 /** One booking, for its chat screen. Both the customer and the provider can read it. Null if it does not exist or is not theirs. */
 export async function fetchBooking(id: string): Promise<Booking | null> {
-  const { data, error } = await supabase.from('bookings').select('*').eq('id', id).maybeSingle();
+  const { data, error } = await supabase.from('bookings').select('*, booking_items(*)').eq('id', id).maybeSingle();
   if (error) throw error;
   return data ? rowToBooking(data as BookingRow) : null;
 }
@@ -162,7 +223,11 @@ export async function fetchBooking(id: string): Promise<Booking | null> {
 export function subscribeToCustomerBookings(customerId: string, onChange: () => void) {
   const channel = supabase
     .channel(`my-bookings-${customerId}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings', filter: `customer_id=eq.${customerId}` }, onChange)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'bookings', filter: `customer_id=eq.${customerId}` },
+      onChange,
+    )
     .subscribe();
   return () => {
     void supabase.removeChannel(channel);
@@ -171,7 +236,7 @@ export function subscribeToCustomerBookings(customerId: string, onChange: () => 
 
 /** Lets a customer cancel their own booking. */
 export async function cancelRemoteBooking(id: string) {
-  const { error } = await supabase.rpc('cancel_booking', { booking_id: id });
+  const { error } = await supabase.rpc('gibo_cancel', { booking_id: id });
   if (error) throw error;
 }
 
@@ -179,7 +244,11 @@ export async function cancelRemoteBooking(id: string) {
 export function subscribeToProviderBookings(ownerId: string, onChange: () => void) {
   const channel = supabase
     .channel(`bookings-${ownerId}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings', filter: `owner_id=eq.${ownerId}` }, onChange)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'bookings', filter: `owner_id=eq.${ownerId}` },
+      onChange,
+    )
     .subscribe();
   return () => {
     void supabase.removeChannel(channel);

@@ -8,7 +8,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { useColors } from '@/hooks/useColors';
 import { ActionButton, BrandMark, FormField, IconButton, Page } from '@/components/MarketplaceUI';
 import { ProviderUploadField, type PickedProviderFile } from '@/components/ProviderUploadField';
-import { TermsAgreement } from '@/components/TermsAgreement';
+import { TermsAgreement, agreementRecord } from '@/components/TermsAgreement';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { supabase } from '@/lib/supabase';
 import { queueProviderDocuments, uploadPendingProviderDocuments, type ProviderDocument } from '@/lib/providerDocuments';
@@ -100,7 +100,7 @@ export default function RegisterProviderScreen() {
         email: cleanEmail,
         password,
         options: {
-          data: {
+          data: { ...agreementRecord(),
             name: cleanName,
             role: 'provider',
             business_name: cleanBusiness,

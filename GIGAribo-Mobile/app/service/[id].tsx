@@ -6,7 +6,7 @@ import { Alert } from '@/lib/alert';
 import { useColors } from '@/hooks/useColors';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { useAuth } from '@/context/AuthContext';
-import { categories, formatPrice, getProvider, getService, type CheckoutDetails, type ServiceRequest } from '@/constants/marketplace';
+import { categories, formatPrice, getProviderById, getService, type CheckoutDetails, type ServiceRequest } from '@/constants/marketplace';
 import { ActionButton, HeartButton, IconButton, Page, ServiceImage, uiStyles } from '@/components/MarketplaceUI';
 import { RequestCheckout } from '@/components/RequestCheckout';
 import { ServiceReviewsModal } from '@/components/ServiceReviewsModal';
@@ -52,7 +52,7 @@ export default function ServiceDetailScreen() {
   }
 
   const category = categories.find((item) => item.id === service.category);
-  const provider = getProvider(service.provider);
+  const provider = getProviderById(service.ownerId);
   const paused = service.active === false;
   // Only the provider who added a service can edit it.
   const isOwner = Boolean(session && service.ownerId && service.ownerId === session.user.id);
@@ -181,7 +181,7 @@ export default function ServiceDetailScreen() {
           <View style={{ flex: 1 }}>
             <Text style={{ color: colors.mutedForeground, fontSize: 10, fontWeight: '800', letterSpacing: 1 }}>PROVIDER</Text>
             <Text numberOfLines={1} style={{ color: colors.foreground, fontSize: 14, fontWeight: '800', marginTop: 2 }}>{service.provider}</Text>
-            <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 2 }}>Available near {service.area}</Text>
+            <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 2 }}>View services & book together</Text>
           </View>
           <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
         </Pressable>

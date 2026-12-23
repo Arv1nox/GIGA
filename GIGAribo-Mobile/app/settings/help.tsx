@@ -16,15 +16,15 @@ const SUPPORT_PHONE = process.env.EXPO_PUBLIC_SUPPORT_PHONE ?? '';
 const faqs = [
   {
     question: 'How do I request a service?',
-    answer: 'Browse Shop or Explore, open a service, and tap "Add to requests". Then open Requests to pick a date and time and place your request.',
+    answer: 'Open a service to book it directly or tap the provider to select several services for one visit. Review your selection, schedule and address before sending. Track the booking in Requests.',
   },
   {
     question: 'Do I need an account?',
-    answer: 'You can browse as a guest. You need to sign in to check out.',
+    answer: 'Sign in and complete a service address to see available providers. GPS is optional.',
   },
   {
     question: 'Will I be charged?',
-    answer: 'No payment is taken in the app. You pay the provider directly after the service is done.',
+    answer: 'No payment is taken in the app. You pay the provider directly using the agreed method.',
   },
   {
     question: 'I forgot my password.',

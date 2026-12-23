@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { useAuth } from '@/context/AuthContext';
-import { categories, getService } from '@/constants/marketplace';
+import { categories, requestService } from '@/constants/marketplace';
 
 import { Toast } from '@/components/Toast';
 import { GetStartedCard, GetStartedTour, useGetStartedTour } from '@/components/GetStartedTour';
@@ -75,7 +75,7 @@ export default function ShopScreen() {
   const placedNotices: Notice[] = [];
   const addedNotices: Notice[] = [];
   for (const request of requests) {
-    const service = getService(request.serviceId);
+    const service = requestService(request);
     const name = service?.title ?? 'Your service';
     if (request.status === 'Pending checkout') {
       const id = `added-${request.id}`;

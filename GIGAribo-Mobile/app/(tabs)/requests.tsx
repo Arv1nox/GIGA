@@ -1,3 +1,4 @@
+import { BookingLines } from '@/components/BookingLines';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -5,7 +6,13 @@ import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { useAuth } from '@/context/AuthContext';
-import { getService, formatPrice, isFlexibleSlot, methodUsesQr, type ServiceRequest } from '@/constants/marketplace';
+import {
+  requestService,
+  formatPrice,
+  isFlexibleSlot,
+  methodUsesQr,
+  type ServiceRequest,
+} from '@/constants/marketplace';
 import { ActionButton, EmptyState, IconButton, Page, ServiceImage, uiStyles } from '@/components/MarketplaceUI';
 import { RequestCheckout } from '@/components/RequestCheckout';
 import { RateServiceModal } from '@/components/RateServiceModal';
@@ -24,29 +31,51 @@ function isActiveRequest(request: ServiceRequest) {
 /** A request is "past" once it was cancelled, or the provider completed or declined it. */
 function isPastRequest(request: ServiceRequest) {
   if (request.status === 'Cancelled') return true;
-  return request.status === 'Placed' && ['completed', 'declined', 'cancelled'].includes(request.providerStatus ?? '');
+  return (
+    request.status === 'Placed' && ['completed', 'declined', 'cancelled'].includes(request.providerStatus ?? '')
+  );
 }
 
 /** Providers see their services here (the tab is called Services for them); customers see their requests. */
 export default function RequestsTab() {
   const { isProvider, loading } = useAuth();
   if (isProvider) return <MyServicesView embedded />;
-  if (loading) return <Page tabbed><View /></Page>;
+  if (loading)
+    return (
+      <Page tabbed>
+        <View />
+      </Page>
+    );
   return <CustomerRequestsScreen />;
 }
 
 function CustomerRequestsScreen() {
   const colors = useColors();
-  const { requests, removeRequest, removeRequests, checkoutRequest, cancelRequest, hydrated, myRatings, rateRequest, awaitingConfirmation, profile } = useMarketplace();
+  const {
+    requests,
+    removeRequest,
+    removeRequests,
+    checkoutRequest,
+    cancelRequest,
+    hydrated,
+    myRatings,
+    rateRequest,
+    awaitingConfirmation,
+    profile,
+  } = useMarketplace();
   const { session, loading: authLoading } = useAuth();
   const params = useLocalSearchParams<{ tab?: string; checkout?: string; rate?: string; t?: string }>();
-  const [view, setView] = useState<View_>(params.tab === 'history' ? 'history' : params.tab === 'active' ? 'active' : 'pending');
+  const [view, setView] = useState<View_>(
+    params.tab === 'history' ? 'history' : params.tab === 'active' ? 'active' : 'pending',
+  );
   // Tabs stay mounted, so follow the tab asked for (e.g. from the "Booking completed" pop-up).
   useEffect(() => {
     if (params.tab === 'history' || params.tab === 'active' || params.tab === 'pending') setView(params.tab);
   }, [params.tab]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [mode, setMode] = useState<'checkout' | 'success' | 'cancelConfirm' | 'removeConfirm' | 'cancelled'>('checkout');
+  const [mode, setMode] = useState<'checkout' | 'success' | 'cancelConfirm' | 'removeConfirm' | 'cancelled'>(
+    'checkout',
+  );
   // Coming from "Add to requests": open the checkout panel for that request right away.
   useEffect(() => {
     if (!params.checkout) return;
@@ -58,7 +87,7 @@ function CustomerRequestsScreen() {
   }, [params.checkout, params.t, requests]);
   // Pending: waiting for checkout or for the provider to answer. Active: accepted. History: done, declined or cancelled.
   // Only count what can be shown: a request whose service is no longer available has no card, so it should not add to the tab count.
-  const listable = requests.filter((request) => Boolean(getService(request.serviceId)));
+  const listable = requests.filter((request) => Boolean(requestService(request)));
   const pastRequests = listable.filter(isPastRequest);
   const activeRequests = listable.filter((request) => !isPastRequest(request) && isActiveRequest(request));
   const pendingRequests = listable.filter((request) => !isPastRequest(request) && !isActiveRequest(request));
@@ -94,14 +123,18 @@ function CustomerRequestsScreen() {
     if (target.providerStatus === 'completed' && !myRatings[target.id]) setRatingId(target.id);
     router.setParams({ rate: undefined, t: undefined });
   }, [params.rate, params.t, hydrated, requests, myRatings]);
-  const ratingService = getService(ratingRequest?.serviceId);
+  const ratingService = requestService(ratingRequest);
   const receiptRequest = requests.find((request) => request.id === receiptId);
-  const receiptService = getService(receiptRequest?.serviceId);
+  const receiptService = requestService(receiptRequest);
   const payRequest = requests.find((request) => request.id === payId);
-  const payService = getService(payRequest?.serviceId);
-  const customerName = (profile.name && profile.name !== 'Guest' ? profile.name : '') || String(session?.user.user_metadata?.name ?? '').trim() || session?.user.email || 'Customer';
+  const payService = requestService(payRequest);
+  const customerName =
+    (profile.name && profile.name !== 'Guest' ? profile.name : '') ||
+    String(session?.user.user_metadata?.name ?? '').trim() ||
+    session?.user.email ||
+    'Customer';
   const activeRequest = requests.find((request) => request.id === activeId);
-  const activeService = getService(activeRequest?.serviceId);
+  const activeService = requestService(activeRequest);
 
   function goToLogin() {
     router.push({ pathname: '/login', params: { redirect: '/(tabs)/requests' } });
@@ -119,7 +152,10 @@ function CustomerRequestsScreen() {
 
   return (
     <Page tabbed>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[uiStyles.scrollContent, { paddingTop: 12, paddingBottom: 105 }]}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[uiStyles.scrollContent, { paddingTop: 12, paddingBottom: 105 }]}
+      >
         <View style={styles.header}>
           <View>
             <Text style={[styles.eyebrow, { color: colors.primary }]}>YOUR HOME, ON THE WAY</Text>
@@ -128,7 +164,13 @@ function CustomerRequestsScreen() {
         </View>
         {hydrated && requests.length > 0 ? (
           <View style={[styles.segment, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            {([['pending', 'Pending', pendingRequests.length], ['active', 'Active', activeRequests.length], ['history', 'History', pastRequests.length]] as const).map(([key, label, count]) => {
+            {(
+              [
+                ['pending', 'Pending', pendingRequests.length],
+                ['active', 'Active', activeRequests.length],
+                ['history', 'History', pastRequests.length],
+              ] as const
+            ).map(([key, label, count]) => {
               const selected = view === key;
               return (
                 <Pressable
@@ -138,7 +180,15 @@ function CustomerRequestsScreen() {
                   onPress={() => setView(key)}
                   style={[styles.segmentItem, { backgroundColor: selected ? colors.accent : 'transparent' }]}
                 >
-                  <Text style={{ color: selected ? colors.primary : colors.mutedForeground, fontSize: 12, fontWeight: '800' }}>{label} · {count}</Text>
+                  <Text
+                    style={{
+                      color: selected ? colors.primary : colors.mutedForeground,
+                      fontSize: 12,
+                      fontWeight: '800',
+                    }}
+                  >
+                    {label} · {count}
+                  </Text>
                 </Pressable>
               );
             })}
@@ -170,7 +220,11 @@ function CustomerRequestsScreen() {
             <EmptyState
               icon="clipboard"
               title={requests.length === 0 ? 'No requests yet' : 'No pending requests'}
-              message={requests.length === 0 ? 'Open a service and chat with the provider. They will send you the final date, time and price to confirm.' : 'Accepted requests are in Active and finished ones are in History.'}
+              message={
+                requests.length === 0
+                  ? 'Open a service and chat with the provider. They will send you the final date, time and price to confirm.'
+                  : 'Accepted requests are in Active and finished ones are in History.'
+              }
               action="Explore services"
               onAction={() => router.push('/(tabs)/explore')}
             />
@@ -180,66 +234,131 @@ function CustomerRequestsScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Delete all history"
-              onPress={() => { setClearError(''); setConfirmClear(true); }}
+              onPress={() => {
+                setClearError('');
+                setConfirmClear(true);
+              }}
               style={[styles.clearAll, { borderColor: colors.border }]}
             >
               <Feather name="trash-2" size={13} color={colors.destructive} />
-              <Text style={{ color: colors.destructive, fontSize: 12, fontWeight: '800' }}>Delete all history</Text>
+              <Text style={{ color: colors.destructive, fontSize: 12, fontWeight: '800' }}>
+                Delete all history
+              </Text>
             </Pressable>
             {pastRequests.map((request) => {
-              const service = getService(request.serviceId);
+              const service = requestService(request);
               if (!service) return null;
               const a = request.providerStatus;
-              const info = request.status === 'Cancelled' || a === 'cancelled'
-                ? { label: 'Cancelled', color: colors.destructive }
-                : a === 'declined' ? { label: 'Declined by provider', color: colors.destructive } : { label: 'Completed', color: '#2E9E6B' };
-              const when = request.checkout && isFlexibleSlot(request.checkout.timeSlot)
-                ? 'Flexible schedule'
-                : request.checkout
-                ? `${new Date(`${request.checkout.scheduledDate}T12:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })} · ${request.checkout.timeSlot}`
-                : new Date(request.createdAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+              const info =
+                request.status === 'Cancelled' || a === 'cancelled'
+                  ? { label: 'Cancelled', color: colors.destructive }
+                  : a === 'declined'
+                    ? { label: 'Declined by provider', color: colors.destructive }
+                    : { label: 'Completed', color: '#2E9E6B' };
+              const when =
+                request.checkout && isFlexibleSlot(request.checkout.timeSlot)
+                  ? 'Flexible schedule'
+                  : request.checkout
+                    ? `${new Date(`${request.checkout.scheduledDate}T12:00:00`).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })} · ${request.checkout.timeSlot}`
+                    : new Date(request.createdAt).toLocaleDateString('en-PH', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                      });
               return (
-                <View key={request.id} style={[styles.historyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`View ${service.title}`} onPress={() => router.push({ pathname: '/service/[id]', params: { id: service.id } })}>
+                <View
+                  key={request.id}
+                  style={[styles.historyCard, { backgroundColor: colors.card, borderColor: colors.border }]}
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`View ${service.title}`}
+                    onPress={() => router.push({ pathname: '/service/[id]', params: { id: service.id } })}
+                  >
                     <ServiceImage service={service} style={styles.historyPhoto} />
                   </Pressable>
                   <View style={{ flex: 1, gap: 3 }}>
-                    <Text numberOfLines={1} style={[styles.serviceName, { color: colors.foreground }]}>{service.title}</Text>
-                    <Text numberOfLines={1} style={[styles.provider, { color: colors.mutedForeground, marginTop: 0 }]}>{service.provider}</Text>
+                    <Text numberOfLines={1} style={[styles.serviceName, { color: colors.foreground }]}>
+                      {service.title}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[styles.provider, { color: colors.mutedForeground, marginTop: 0 }]}
+                    >
+                      {service.provider}
+                    </Text>
                     <View style={styles.statusLine}>
                       <View style={[styles.statusDot, { backgroundColor: info.color }]} />
                       <Text style={[styles.statusText, { color: info.color }]}>{info.label}</Text>
                     </View>
-                    <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11 }}>{when}</Text>
-                    <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '800' }}>{formatPrice(request.checkout?.total ?? service.price)}</Text>
+                    <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontSize: 11 }}>
+                      {when}
+                    </Text>
+                    <Text style={{ color: colors.foreground, fontSize: 12, fontWeight: '800' }}>
+                      {formatPrice(request.checkout?.total ?? service.price)}
+                    </Text>
+                    <BookingLines record={request} />
+                    {!!request.items?.length && (
+                      <Text style={{ color: colors.foreground, fontSize: 12 }}>{request.serviceArea}</Text>
+                    )}
                     {a === 'completed' && request.providerNotified ? (
-                      <Pressable accessibilityRole="button" accessibilityLabel={`View receipt for ${service.title}`} onPress={() => setReceiptId(request.id)} style={[styles.rateButton, { backgroundColor: colors.accent }]}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`View receipt for ${service.title}`}
+                        onPress={() => setReceiptId(request.id)}
+                        style={[styles.rateButton, { backgroundColor: colors.accent }]}
+                      >
                         <Feather name="file-text" size={12} color={colors.primary} />
-                        <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>View receipt</Text>
+                        <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>
+                          View receipt
+                        </Text>
                       </Pressable>
                     ) : null}
-                    {a === 'completed' && request.providerNotified && service.ownerId ? (
+                    {a === 'completed' && request.providerNotified && service.ownerId && (request.items?.length ?? 0) < 2 ? (
                       myRatings[request.id] ? (
                         <View style={styles.rateLine}>
                           {[1, 2, 3, 4, 5].map((value) => (
-                            <Feather key={value} name="star" size={12} color={value <= myRatings[request.id] ? '#F3A64C' : colors.border} />
+                            <Feather
+                              key={value}
+                              name="star"
+                              size={12}
+                              color={value <= myRatings[request.id] ? '#F3A64C' : colors.border}
+                            />
                           ))}
-                          <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: '700' }}>You rated this</Text>
+                          <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: '700' }}>
+                            You rated this
+                          </Text>
                         </View>
                       ) : (
-                        <Pressable accessibilityRole="button" accessibilityLabel={`Rate ${service.title}`} onPress={() => setRatingId(request.id)} style={[styles.rateButton, { backgroundColor: colors.accent }]}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`Rate ${service.title}`}
+                          onPress={() => setRatingId(request.id)}
+                          style={[styles.rateButton, { backgroundColor: colors.accent }]}
+                        >
                           <Feather name="star" size={12} color="#F3A64C" />
-                          <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>Rate this service</Text>
+                          <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>
+                            Rate this service
+                          </Text>
                         </Pressable>
                       )
                     ) : null}
                   </View>
                   <View style={{ alignItems: 'flex-end', justifyContent: 'space-between' }}>
-                    <IconButton icon="trash-2" size={17} accessibilityLabel="Remove from history" onPress={() => confirmRemove(request)} />
+                    <IconButton
+                      icon="trash-2"
+                      size={17}
+                      accessibilityLabel="Remove from history"
+                      onPress={() => confirmRemove(request)}
+                    />
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Book ${service.title} again`}
-                      onPress={() => router.push({ pathname: '/service/[id]', params: { id: service.id } })}
+                      onPress={() =>
+                        (request.items?.length ?? 0) > 1
+                          ? router.push({ pathname: '/provider/[id]', params: { id: request.ownerId! } })
+                          : router.push({ pathname: '/service/[id]', params: { id: service.id } })
+                      }
                       style={[styles.again, { backgroundColor: colors.accent }]}
                     >
                       <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>Book again</Text>
@@ -252,58 +371,108 @@ function CustomerRequestsScreen() {
         ) : (
           <View style={{ gap: 13 }}>
             {shown.map((request) => {
-              const service = getService(request.serviceId);
+              const service = requestService(request);
               if (!service) return null;
               // Once the provider answers, show their answer instead of the plain "Placed" status.
               const answer = request.status === 'Placed' ? request.providerStatus : undefined;
-              const statusColor = request.status === 'Cancelled' || answer === 'declined'
-                ? colors.destructive
-                : answer === 'confirmed' || answer === 'completed' ? '#2E9E6B' : colors.primary;
-              const chatting = request.status === 'Placed' && request.providerNotified === true && isFlexibleSlot(request.checkout?.timeSlot);
+              const statusColor =
+                request.status === 'Cancelled' || answer === 'declined'
+                  ? colors.destructive
+                  : answer === 'confirmed' || answer === 'completed'
+                    ? '#2E9E6B'
+                    : colors.primary;
+              const chatting =
+                request.status === 'Placed' &&
+                request.providerNotified === true &&
+                isFlexibleSlot(request.checkout?.timeSlot);
               const needsConfirm = awaitingConfirmation.includes(request.id);
-              const statusLabel = answer === 'confirmed'
-                ? 'Confirmed'
-                : answer === 'completed' ? 'Completed' : answer === 'declined' ? 'Declined by provider'
-                  : needsConfirm ? 'Needs your confirmation' : chatting ? 'Chatting with provider' : request.status;
-              const date = new Date(request.createdAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+              const statusLabel =
+                answer === 'confirmed'
+                  ? 'Confirmed'
+                  : answer === 'completed'
+                    ? 'Completed'
+                    : answer === 'declined'
+                      ? 'Declined by provider'
+                      : needsConfirm
+                        ? 'Needs your confirmation'
+                        : chatting
+                          ? 'Chatting with provider'
+                          : request.status === 'Placed'
+                            ? 'Pending'
+                            : request.status;
+              const date = new Date(request.createdAt).toLocaleDateString('en-PH', {
+                month: 'short',
+                day: 'numeric',
+              });
               return (
                 <View
                   key={request.id}
                   style={[styles.requestCard, { backgroundColor: colors.card, borderColor: colors.border }]}
                 >
-                  <Pressable accessibilityRole="button" accessibilityLabel={`View ${service.title}`} onPress={() => router.push({ pathname: '/service/[id]', params: { id: service.id } })}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`View ${service.title}`}
+                    onPress={() => router.push({ pathname: '/service/[id]', params: { id: service.id } })}
+                  >
                     <ServiceImage service={service} style={styles.photo} />
                   </Pressable>
                   <View style={styles.requestBody}>
                     <View style={styles.requestTop}>
                       <View style={{ flex: 1 }}>
-                        <Text numberOfLines={1} style={[styles.serviceName, { color: colors.foreground }]}>{service.title}</Text>
-                        <Text style={[styles.provider, { color: colors.mutedForeground }]}>{service.provider}</Text>
+                        <Text numberOfLines={1} style={[styles.serviceName, { color: colors.foreground }]}>
+                          {service.title}
+                        </Text>
+                        <Text style={[styles.provider, { color: colors.mutedForeground }]}>
+                          {service.provider}
+                        </Text>
                       </View>
-                      {request.status !== 'Placed' ? <IconButton icon="x" accessibilityLabel="Remove request" onPress={() => confirmRemove(request)} /> : null}
+                      {request.status !== 'Placed' ? (
+                        <IconButton
+                          icon="x"
+                          accessibilityLabel="Remove request"
+                          onPress={() => confirmRemove(request)}
+                        />
+                      ) : null}
                     </View>
                     <View style={styles.statusLine}>
                       <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
                       <Text style={[styles.statusText, { color: statusColor }]}>{statusLabel}</Text>
                       <Text style={[styles.date, { color: colors.mutedForeground }]}>{date}</Text>
                     </View>
+                    <BookingLines record={request} />
                     {request.serviceArea ? (
                       <View style={styles.scheduled}>
                         <Feather name="map-pin" size={13} color={colors.mutedForeground} />
-                        <Text numberOfLines={1} style={[styles.scheduleText, { color: colors.mutedForeground }]}>{request.serviceArea}</Text>
+                        <Text style={[styles.scheduleText, { color: colors.mutedForeground }]}>
+                          {request.serviceArea}
+                        </Text>
                       </View>
                     ) : null}
                     {request.status === 'Placed' && service.ownerId ? (
                       <View style={styles.scheduled}>
-                        <Feather name={request.providerNotified ? 'send' : 'smartphone'} size={13} color={request.providerNotified ? colors.primary : colors.mutedForeground} />
-                        <Text style={[styles.scheduleText, { color: request.providerNotified ? colors.primary : colors.mutedForeground }]}>
+                        <Feather
+                          name={request.providerNotified ? 'send' : 'smartphone'}
+                          size={13}
+                          color={request.providerNotified ? colors.primary : colors.mutedForeground}
+                        />
+                        <Text
+                          style={[
+                            styles.scheduleText,
+                            { color: request.providerNotified ? colors.primary : colors.mutedForeground },
+                          ]}
+                        >
                           {!request.providerNotified
                             ? 'Could not reach the provider'
-                            : answer === 'confirmed' ? 'The provider will see you at the scheduled time'
-                              : answer === 'completed' ? 'The provider marked this as done'
-                                : answer === 'declined' ? 'Try another provider from Explore'
-                                  : needsConfirm ? 'The provider sent the final details. Confirm them in Chat'
-                                    : chatting ? 'Agree the date, time and price with the provider in Chat'
+                            : answer === 'confirmed'
+                              ? 'The provider will see you at the scheduled time'
+                              : answer === 'completed'
+                                ? 'The provider marked this as done'
+                                : answer === 'declined'
+                                  ? 'Try another provider from Explore'
+                                  : needsConfirm
+                                    ? 'The provider sent the final details. Confirm them in Chat'
+                                    : chatting
+                                      ? 'Agree the date, time and price with the provider in Chat'
                                       : 'Sent to the provider, waiting for their answer'}
                         </Text>
                       </View>
@@ -318,12 +487,29 @@ function CustomerRequestsScreen() {
                         </Text>
                       </View>
                     ) : null}
-                    <Text style={[styles.price, { color: colors.foreground }]}>{formatPrice(request.checkout?.total ?? service.price)} <Text style={{ color: colors.mutedForeground, fontWeight: '500' }}>{request.checkout ? 'total' : 'starting price'}</Text></Text>
+                    <Text style={[styles.price, { color: colors.foreground }]}>
+                      {formatPrice(request.checkout?.total ?? service.price)}{' '}
+                      <Text style={{ color: colors.mutedForeground, fontWeight: '500' }}>
+                        {request.checkout ? 'total' : 'starting price'}
+                      </Text>
+                    </Text>
                     {request.status === 'Pending checkout' ? (
                       session ? (
-                        <ActionButton label="Checkout" icon="arrow-right" onPress={() => { setActiveId(request.id); setMode('checkout'); }} />
+                        <ActionButton
+                          label="Checkout"
+                          icon="arrow-right"
+                          onPress={() => {
+                            setActiveId(request.id);
+                            setMode('checkout');
+                          }}
+                        />
                       ) : (
-                        <ActionButton label="Sign in to check out" icon="log-in" disabled={authLoading} onPress={goToLogin} />
+                        <ActionButton
+                          label="Sign in to check out"
+                          icon="log-in"
+                          disabled={authLoading}
+                          onPress={goToLogin}
+                        />
                       )
                     ) : request.status === 'Placed' && answer !== 'declined' && answer !== 'completed' ? (
                       <>
@@ -334,10 +520,22 @@ function CustomerRequestsScreen() {
                             onPress={() => router.push({ pathname: '/chat/[id]', params: { id: request.id } })}
                           />
                         ) : null}
-                        {request.providerNotified && answer === 'confirmed' && service.ownerId && methodUsesQr(request.checkout?.paymentMethod) ? (
-                          <ActionButton label="Pay with QR" icon="smartphone" secondary onPress={() => setPayId(request.id)} />
+                        {request.providerNotified &&
+                        answer === 'confirmed' &&
+                        service.ownerId &&
+                        methodUsesQr(request.checkout?.paymentMethod) ? (
+                          <ActionButton
+                            label="Pay with QR"
+                            icon="smartphone"
+                            secondary
+                            onPress={() => setPayId(request.id)}
+                          />
                         ) : null}
-                        <Pressable accessibilityRole="button" onPress={() => confirmCancel(request)} style={styles.cancelLink}>
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={() => confirmCancel(request)}
+                          style={styles.cancelLink}
+                        >
                           <Text style={[styles.cancelText, { color: colors.destructive }]}>Cancel request</Text>
                         </Pressable>
                       </>
@@ -351,10 +549,17 @@ function CustomerRequestsScreen() {
         {hydrated && requests.length > 0 ? (
           <View style={[styles.tip, { backgroundColor: colors.accent }]}>
             <Feather name="info" size={16} color={colors.primary} />
-            <Text style={[styles.tipText, { color: colors.foreground }]}>Chats with local providers are kept in step with your requests here. Nothing is booked until you confirm the provider's final details. No payment is taken.</Text>
+            <Text style={[styles.tipText, { color: colors.foreground }]}>
+              Chats with local providers are kept in step with your requests here. Scheduled requests need provider
+              acceptance. Confirm flexible quotes in Chat. No payment is taken.
+            </Text>
           </View>
         ) : null}
-        {hydrated && requests.length > 0 ? <View style={{ marginTop: 12 }}><ActionButton label="Browse services" secondary onPress={() => router.push('/(tabs)/explore')} /></View> : null}
+        {hydrated && requests.length > 0 ? (
+          <View style={{ marginTop: 12 }}>
+            <ActionButton label="Browse services" secondary onPress={() => router.push('/(tabs)/explore')} />
+          </View>
+        ) : null}
       </ScrollView>
       {confirmClear ? (
         <Modal visible transparent animationType="fade" onRequestClose={() => setConfirmClear(false)}>
@@ -365,11 +570,31 @@ function CustomerRequestsScreen() {
               </View>
               <Text style={[styles.confirmTitle, { color: colors.foreground }]}>Delete all history?</Text>
               <Text style={[styles.confirmBody, { color: colors.mutedForeground }]}>
-                This removes {pastRequests.length} past {pastRequests.length === 1 ? 'booking' : 'bookings'} (completed, declined and cancelled) from your history. This can&apos;t be undone. Pending and active requests are not affected.
+                This removes {pastRequests.length} past {pastRequests.length === 1 ? 'booking' : 'bookings'}{' '}
+                (completed, declined and cancelled) from your history. This can&apos;t be undone. Pending and
+                active requests are not affected.
               </Text>
-              {clearError ? <Text accessibilityRole="alert" style={[styles.confirmBody, { color: colors.destructive }]}>{clearError}</Text> : null}
-              <ActionButton label={clearing ? 'Deleting…' : 'Yes, delete all'} icon="trash-2" disabled={clearing} onPress={() => { void deleteAllHistory(); }} style={{ alignSelf: 'stretch', backgroundColor: colors.destructive }} />
-              <ActionButton label="Keep my history" secondary disabled={clearing} onPress={() => setConfirmClear(false)} style={{ alignSelf: 'stretch' }} />
+              {clearError ? (
+                <Text accessibilityRole="alert" style={[styles.confirmBody, { color: colors.destructive }]}>
+                  {clearError}
+                </Text>
+              ) : null}
+              <ActionButton
+                label={clearing ? 'Deleting…' : 'Yes, delete all'}
+                icon="trash-2"
+                disabled={clearing}
+                onPress={() => {
+                  void deleteAllHistory();
+                }}
+                style={{ alignSelf: 'stretch', backgroundColor: colors.destructive }}
+              />
+              <ActionButton
+                label="Keep my history"
+                secondary
+                disabled={clearing}
+                onPress={() => setConfirmClear(false)}
+                style={{ alignSelf: 'stretch' }}
+              />
             </View>
           </View>
         </Modal>
@@ -407,7 +632,10 @@ function CustomerRequestsScreen() {
           service={activeService}
           mode={mode}
           onClose={() => setActiveId(null)}
-          onBackHome={() => { setActiveId(null); router.push('/(tabs)/shop'); }}
+          onBackHome={() => {
+            setActiveId(null);
+            router.push('/(tabs)/shop');
+          }}
           onPlace={async (details) => {
             if (!session) {
               // Session expired while the sheet was open.
@@ -418,8 +646,14 @@ function CustomerRequestsScreen() {
             await checkoutRequest(activeRequest.id, details);
             setMode('success');
           }}
-          onCancel={async () => { await cancelRequest(activeRequest.id); setMode('cancelled'); }}
-          onRemove={async () => { await removeRequest(activeRequest.id); setActiveId(null); }}
+          onCancel={async () => {
+            await cancelRequest(activeRequest.id);
+            setMode('cancelled');
+          }}
+          onRemove={async () => {
+            await removeRequest(activeRequest.id);
+            setActiveId(null);
+          }}
         />
       ) : null}
     </Page>
@@ -447,16 +681,49 @@ const styles = StyleSheet.create({
   cancelText: { fontSize: 11, fontWeight: '700' },
   segment: { flexDirection: 'row', borderWidth: 1, borderRadius: 16, padding: 4, marginBottom: 16 },
   segmentItem: { flex: 1, alignItems: 'center', borderRadius: 12, paddingVertical: 9 },
-  historyCard: { flexDirection: 'row', alignItems: 'stretch', gap: 12, borderWidth: 1, borderRadius: 18, padding: 10 },
+  historyCard: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 12,
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 10,
+  },
   historyPhoto: { width: 84, height: 96, borderRadius: 14 },
-  clearAll: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-end', borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 7 },
+  clearAll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-end',
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
   confirmBackdrop: { flex: 1, justifyContent: 'center', paddingHorizontal: 23 },
-  confirmCard: { borderRadius: 20, padding: 22, alignItems: 'center', gap: 12, width: '100%', maxWidth: 420, alignSelf: 'center' },
+  confirmCard: {
+    borderRadius: 20,
+    padding: 22,
+    alignItems: 'center',
+    gap: 12,
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
+  },
   confirmIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   confirmTitle: { fontSize: 19, fontWeight: '800' },
   confirmBody: { fontSize: 13, lineHeight: 19, textAlign: 'center' },
   rateLine: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
-  rateButton: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', borderRadius: 10, paddingHorizontal: 9, paddingVertical: 6, marginTop: 2 },
+  rateButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    alignSelf: 'flex-start',
+    borderRadius: 10,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    marginTop: 2,
+  },
   again: { borderRadius: 11, paddingHorizontal: 10, paddingVertical: 7 },
   loading: { minHeight: 250, justifyContent: 'center', alignItems: 'center', gap: 10 },
   tip: { flexDirection: 'row', alignItems: 'flex-start', gap: 9, padding: 13, borderRadius: 15, marginTop: 14 },

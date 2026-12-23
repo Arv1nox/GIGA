@@ -11,7 +11,7 @@ import {
   IconButton,
   Page,
 } from '@/components/MarketplaceUI';
-import { TermsAgreement } from '@/components/TermsAgreement';
+import { TermsAgreement, agreementRecord } from '@/components/TermsAgreement';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { supabase } from '@/lib/supabase';
 
@@ -56,7 +56,7 @@ export default function RegisterScreen() {
         email: cleanEmail,
         password,
         options: {
-          data: {
+          data: { ...agreementRecord(),
             name: cleanName,
             role: 'customer',
             phone: cleanPhone,

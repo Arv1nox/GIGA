@@ -79,25 +79,29 @@ Deno.serve(async (req) => {
 
   const { data: svc } = await admin.from('services').select('category,title,subtitle').eq('id', b.service_id).maybeSingle();
   const group = ART.test(`${b.service_title} ${svc?.subtitle ?? ''}`) || svc?.category === 'art' ? 'art' : (svc?.category && svc.category in RATES ? svc.category : 'other');
-  const rate = RATES[group];
+  const { data: items, error } = await admin.from('booking_items').select('title,subtitle,price,category').eq('booking_id',b.id).order('position');
+  if (error) return new Response('Cannot load receipt items', {status:500});
+  const listed = items.reduce((sum,i)=>sum+Number(i.price),0);
+  const rate = listed ? items.reduce((sum,i)=>sum+Number(i.price)*(ART.test(i.title+' '+i.subtitle)?RATES.art:RATES[i.category]??RATES.other),0)/listed : RATES[group];
   const total = Number(b.total) || 0;
   const commission = round2(total * rate);
   const ref = receiptNumber(b.id);
   const [customerEmail, providerEmail] = await Promise.all([userEmail(b.customer_id), userEmail(b.owner_id)]);
 
   const base: [string, string][] = [
-    ['Service', b.service_title], ['Provider', b.provider_name], ['Customer', b.customer_name], ['Date', whenText(b)],
+    ['Booking ID',b.id], ['Services',String(items.length || 1)],
+    ...(items.length ? items.map(item=>[item.title,'Listed '+peso(Number(item.price))] as [string,string]) : [['Service',b.service_title] as [string,string]]), ['Provider', b.provider_name], ['Customer', b.customer_name], ['Date', whenText(b)],
     ...(b.service_area ? [['Area', b.service_area] as [string, string]] : []), ['Payment', b.payment_method], ['Reference', ref],
   ];
 
   if (b.status === 'confirmed') {
     const rows: [string, string][] = [...base, ['Total', peso(total)]];
-    const intro = 'The booking below is confirmed. You can pay the provider with their QR from the booking chat in the app.';
+    const intro = 'The booking below is confirmed. Pay the provider directly using the agreed method.';
     if (customerEmail) await send(customerEmail, `Booking confirmed: ${b.service_title}`, page('Your booking is confirmed', intro, rows, 'Payment goes straight to the provider. Gibo does not hold your money.'));
-    if (providerEmail) await send(providerEmail, `Booking confirmed: ${b.service_title}`, page('Booking confirmed', `${b.customer_name}'s booking is confirmed.`, [...base, ['Total', peso(total)], [`Gibo commission (${LABELS[group]}, ${Number((rate * 100).toFixed(2))}%)`, peso(commission)], ['You receive', peso(round2(total - commission))]], 'The commission is sent to Gibo after the job is completed.'));
+    if (providerEmail) await send(providerEmail, `Booking confirmed: ${b.service_title}`, page('Booking confirmed', `${b.customer_name}'s booking is confirmed.`, [...base, ['Total', peso(total)], [`Gibo commission (${items.length>1?'Blended rate':LABELS[group]}, ${Number((rate * 100).toFixed(2))}%)`, peso(commission)], ['You receive', peso(round2(total - commission))]], 'The commission is sent to Gibo after the job is completed.'));
   } else if (b.status === 'completed') {
     const customerRows: [string, string][] = [...base, ['Total', peso(total)]];
-    const providerRows: [string, string][] = [...base, ['Job total', peso(total)], [`Gibo commission (${LABELS[group]}, ${Number((rate * 100).toFixed(2))}%)`, `- ${peso(commission)}`], ['You receive', peso(round2(total - commission))]];
+    const providerRows: [string, string][] = [...base, ['Job total', peso(total)], [`Gibo commission (${items.length>1?'Blended rate':LABELS[group]}, ${Number((rate * 100).toFixed(2))}%)`, `- ${peso(commission)}`], ['You receive', peso(round2(total - commission))]];
     const cHtml = page(`Receipt ${ref}`, 'Your job is completed. Your receipt is below and attached to this email.', customerRows, 'Payment goes straight to the provider. Thank you for using Gibo!');
     const pHtml = page(`Receipt ${ref}`, 'The job is completed. Your receipt is below and attached to this email.', providerRows, `Please send the ${peso(commission)} commission to Gibo using ${ref} as the reference.`);
     if (customerEmail) await send(customerEmail, `Your receipt ${ref}`, cHtml, { filename: `Gibo-receipt-${ref}.html`, html: cHtml });
