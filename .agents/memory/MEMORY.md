@@ -1,2 +1,1 @@
 - [Render npm lockfile URLs](render-npm-lockfile-urls.md) — keep resolved tarball URLs publicly reachable; Replit's package firewall host does not resolve in Render builds.
-- [Supabase access boundary](supabase-access-boundary.md) — the user lacks Supabase-account access; prepare needed schema changes in the repo without asking them to log in.
