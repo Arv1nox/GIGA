@@ -105,7 +105,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
   const [date, setDate] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
   // The provider sets which methods they accept and the customer picks one. Everything is paid to the provider directly;
-  // GIGAribo takes no online payment and never sees card details.
+  // Gibo takes no online payment and never sees card details.
   const [accepted, setAccepted] = useState<PaymentMethod[]>(DEFAULT_ACCEPTED_METHODS);
   const [payment, setPayment] = useState<PaymentMethod>(DEFAULT_ACCEPTED_METHODS[0]);
   const [methodTouched, setMethodTouched] = useState(false);
@@ -128,7 +128,7 @@ export function RequestCheckout({ request, service, mode, onClose, onBackHome, o
   const paymentNote = PAYMENT_METHOD_INFO[payment].usesQr
     ? `Pay ${service.provider} by ${payment} after the provider accepts. Their QR appears in Requests and Chat.`
     : payment === 'Card'
-      ? `Pay ${service.provider} by card on their own terminal or payment link. GIGAribo never sees or stores your card details.`
+      ? `Pay ${service.provider} by card on their own terminal or payment link. Gibo never sees or stores your card details.`
       : 'You pay the provider in cash after the service.';
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');

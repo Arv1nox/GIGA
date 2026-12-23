@@ -14,7 +14,7 @@ const MIN_DURATION_MS = 2200;
 // Drop your logo picture in assets/images/ as logo.png (overwrite the placeholder) and it shows here.
 const logo = require('@/assets/images/logo.png');
 
-// Set to true if your logo picture does NOT already include the GIGAribo name + tagline.
+// Set to true if your logo picture does NOT already include the Gibo name + tagline.
 const SHOW_TEXT = false;
 
 // Dark, glowing look for the loading screen only.
@@ -77,7 +77,7 @@ export default function LoadingScreen() {
       Animated.timing(progress, { toValue: 1, duration: 250, easing: Easing.out(Easing.quad), useNativeDriver: false }),
       Animated.timing(leaving, { toValue: 0, duration: 300, delay: 150, useNativeDriver: NATIVE }),
     ]).start(() => {
-      router.replace(session ? '/(tabs)/shop' : '/welcome');
+      router.replace(session ? '/(tabs)/shop' : '/login');
     });
   }, [ready, loading, session, progress, leaving]);
 

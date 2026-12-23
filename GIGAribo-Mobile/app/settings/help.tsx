@@ -66,7 +66,7 @@ export default function HelpScreen() {
   async function contactSupport() {
     setContactNote('');
     try {
-      await Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('GIGAribo help')}`);
+      await Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Gibo help')}`);
     } catch {
       setContactNote(`We couldn't open your email app. Write to us at ${SUPPORT_EMAIL}.`);
     }

@@ -75,7 +75,7 @@ export default function ExploreScreen() {
           </View>
         ) : (
           allServices.length === 0
-            ? <EmptyState icon="search" title="No services yet" message="Local providers are joining GIGAribo. Check back soon." />
+            ? <EmptyState icon="search" title="No services yet" message="Local providers are joining Gibo. Check back soon." />
             : <EmptyState icon="search" title="No matching services" message="Try another search or clear the category filter." action="Clear filters" onAction={() => { setQuery(''); setSelected(''); }} />
         )}
         <View style={[styles.hint, { backgroundColor: colors.accent }]}>

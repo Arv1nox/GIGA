@@ -60,7 +60,7 @@ export function ChatView({ bookingId, myId, onClose }: Props) {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
-  // Receipt (job completed), provider QR (customer paying) and GIGAribo's commission QR (provider paying).
+  // Receipt (job completed), provider QR (customer paying) and Gibo's commission QR (provider paying).
   const [showReceipt, setShowReceipt] = useState(false);
   const [showPay, setShowPay] = useState(false);
   const [showCommission, setShowCommission] = useState(false);

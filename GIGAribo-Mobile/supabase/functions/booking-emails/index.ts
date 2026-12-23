@@ -3,7 +3,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
-const EMAIL_FROM = Deno.env.get('EMAIL_FROM') ?? ''; // e.g. "GIGAribo <no-reply@yourdomain.com>" (a domain verified in Resend)
+const EMAIL_FROM = Deno.env.get('EMAIL_FROM') ?? ''; // e.g. "Gibo <no-reply@yourdomain.com>" (a domain verified in Resend)
 const WEBHOOK_SECRET = Deno.env.get('WEBHOOK_SECRET') ?? '';
 
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -40,7 +40,7 @@ function rowsHtml(rows: [string, string][]) {
 function page(title: string, intro: string, rows: [string, string][], footer: string) {
   return `<!doctype html><html><body style="margin:0;background:#F5F8FF;font-family:Arial,Helvetica,sans-serif;color:#16213E">
 <div style="max-width:480px;margin:0 auto;padding:24px"><div style="background:#fff;border-radius:18px;padding:24px">
-<div style="font-size:22px;font-weight:800">GIGAribo</div>
+<div style="font-size:22px;font-weight:800">Gibo</div>
 <div style="font-size:18px;font-weight:800;margin-top:14px">${esc(title)}</div>
 <p style="font-size:14px;line-height:21px;color:#5B667F">${esc(intro)}</p>
 <table style="width:100%;border-collapse:collapse;border-top:1px solid #DDE3F0;border-bottom:1px solid #DDE3F0">${rowsHtml(rows)}</table>
@@ -93,15 +93,15 @@ Deno.serve(async (req) => {
   if (b.status === 'confirmed') {
     const rows: [string, string][] = [...base, ['Total', peso(total)]];
     const intro = 'The booking below is confirmed. You can pay the provider with their QR from the booking chat in the app.';
-    if (customerEmail) await send(customerEmail, `Booking confirmed: ${b.service_title}`, page('Your booking is confirmed', intro, rows, 'Payment goes straight to the provider. GIGAribo does not hold your money.'));
-    if (providerEmail) await send(providerEmail, `Booking confirmed: ${b.service_title}`, page('Booking confirmed', `${b.customer_name}'s booking is confirmed.`, [...base, ['Total', peso(total)], [`GIGAribo commission (${LABELS[group]}, ${Number((rate * 100).toFixed(2))}%)`, peso(commission)], ['You receive', peso(round2(total - commission))]], 'The commission is sent to GIGAribo after the job is completed.'));
+    if (customerEmail) await send(customerEmail, `Booking confirmed: ${b.service_title}`, page('Your booking is confirmed', intro, rows, 'Payment goes straight to the provider. Gibo does not hold your money.'));
+    if (providerEmail) await send(providerEmail, `Booking confirmed: ${b.service_title}`, page('Booking confirmed', `${b.customer_name}'s booking is confirmed.`, [...base, ['Total', peso(total)], [`Gibo commission (${LABELS[group]}, ${Number((rate * 100).toFixed(2))}%)`, peso(commission)], ['You receive', peso(round2(total - commission))]], 'The commission is sent to Gibo after the job is completed.'));
   } else if (b.status === 'completed') {
     const customerRows: [string, string][] = [...base, ['Total', peso(total)]];
-    const providerRows: [string, string][] = [...base, ['Job total', peso(total)], [`GIGAribo commission (${LABELS[group]}, ${Number((rate * 100).toFixed(2))}%)`, `- ${peso(commission)}`], ['You receive', peso(round2(total - commission))]];
-    const cHtml = page(`Receipt ${ref}`, 'Your job is completed. Your receipt is below and attached to this email.', customerRows, 'Payment goes straight to the provider. Thank you for using GIGAribo!');
-    const pHtml = page(`Receipt ${ref}`, 'The job is completed. Your receipt is below and attached to this email.', providerRows, `Please send the ${peso(commission)} commission to GIGAribo using ${ref} as the reference.`);
-    if (customerEmail) await send(customerEmail, `Your receipt ${ref}`, cHtml, { filename: `GIGAribo-receipt-${ref}.html`, html: cHtml });
-    if (providerEmail) await send(providerEmail, `Receipt ${ref}: commission due ${peso(commission)}`, pHtml, { filename: `GIGAribo-receipt-${ref}.html`, html: pHtml });
+    const providerRows: [string, string][] = [...base, ['Job total', peso(total)], [`Gibo commission (${LABELS[group]}, ${Number((rate * 100).toFixed(2))}%)`, `- ${peso(commission)}`], ['You receive', peso(round2(total - commission))]];
+    const cHtml = page(`Receipt ${ref}`, 'Your job is completed. Your receipt is below and attached to this email.', customerRows, 'Payment goes straight to the provider. Thank you for using Gibo!');
+    const pHtml = page(`Receipt ${ref}`, 'The job is completed. Your receipt is below and attached to this email.', providerRows, `Please send the ${peso(commission)} commission to Gibo using ${ref} as the reference.`);
+    if (customerEmail) await send(customerEmail, `Your receipt ${ref}`, cHtml, { filename: `Gibo-receipt-${ref}.html`, html: cHtml });
+    if (providerEmail) await send(providerEmail, `Receipt ${ref}: commission due ${peso(commission)}`, pHtml, { filename: `Gibo-receipt-${ref}.html`, html: pHtml });
   } else if (customerEmail) {
     await send(customerEmail, `Booking declined: ${b.service_title}`, page('Your booking was declined', 'The provider could not take this booking. You can try another provider in the app.', base, 'No payment was taken.'));
   }

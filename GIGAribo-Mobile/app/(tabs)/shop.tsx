@@ -114,10 +114,18 @@ export default function ShopScreen() {
         <View style={styles.header}>
           <View style={{ gap: 4 }}>
             <BrandMark compact />
-            <Pressable onPress={() => router.push('/location')} style={styles.location}>
-              <Feather name="map-pin" size={12} color={colors.primary} />
-              <Text numberOfLines={1} style={[styles.locationText, { color: colors.mutedForeground }]}>{location}</Text>
-              <Feather name="chevron-down" size={13} color={colors.mutedForeground} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Change service address, currently ${location}`}
+              onPress={() => router.push('/location')}
+              style={[styles.locationSearch, { backgroundColor: colors.card, borderColor: colors.border }]}
+            >
+              <Feather name="map-pin" size={16} color={colors.primary} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.mutedForeground, fontSize: 9, fontWeight: '800', letterSpacing: 0.7 }}>SERVICE ADDRESS</Text>
+                <Text numberOfLines={1} style={[styles.locationText, { color: colors.foreground }]}>{location}</Text>
+              </View>
+              <Feather name="chevron-down" size={15} color={colors.mutedForeground} />
             </Pressable>
           </View>
           <View>
@@ -188,7 +196,7 @@ export default function ShopScreen() {
           <View style={[styles.emptyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={[styles.partnerIcon, { backgroundColor: colors.categoryBlue }]}><Feather name="search" size={20} color={colors.primary} /></View>
             <Text style={[styles.partnerTitle, { color: colors.foreground, marginTop: 10 }]}>No services yet</Text>
-            <Text style={[styles.partnerCopy, { color: colors.mutedForeground }]}>Local providers are joining GIGAribo. Check back soon, or offer your own service.</Text>
+            <Text style={[styles.partnerCopy, { color: colors.mutedForeground }]}>Local providers are joining Gibo. Check back soon, or offer your own service.</Text>
             <View style={{ marginTop: 12, alignSelf: 'stretch' }}><ActionButton label="Become a provider" secondary onPress={() => router.push(session ? '/become-provider' : '/register-provider')} /></View>
           </View>
         )}
@@ -354,8 +362,8 @@ const styles = StyleSheet.create({
   noticeBody: { fontSize: 12, lineHeight: 17, marginTop: 3 },
   noticeTime: { fontSize: 10, marginTop: 6, opacity: 0.8 },
   unreadDot: { width: 8, height: 8, borderRadius: 4 },
-  location: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 1, maxWidth: 250 },
-  locationText: { fontSize: 11, fontWeight: '600', maxWidth: 210 },
+  locationSearch: { minHeight: 52, width: 245, borderWidth: 1, borderRadius: 15, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 11, paddingVertical: 7 },
+  locationText: { fontSize: 11, fontWeight: '700', marginTop: 2 },
   search: { minHeight: 48, borderRadius: 15, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 13, marginBottom: 18 },
   banner: { height: 194, borderRadius: 23, overflow: 'hidden', marginBottom: 24 },
   bannerImage: { borderRadius: 23 },

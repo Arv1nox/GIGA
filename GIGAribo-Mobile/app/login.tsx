@@ -42,8 +42,16 @@ export default function LoginScreen() {
         ? String(data.user?.user_metadata?.name ?? '').trim() || email.split('@')[0]
         : profile.name,
       email: data.user?.email ?? email.trim(),
+      phone: String(data.user?.user_metadata?.phone ?? profile.phone ?? ''),
     });
     const isProvider = data.user?.user_metadata?.role === 'provider';
+    if (data.user?.user_metadata?.location_prompt_pending === true && !hasRedirect) {
+      router.replace({
+        pathname: '/location',
+        params: { onboarding: '1', next: isProvider ? '/add-service' : '/(tabs)/shop' },
+      });
+      return;
+    }
     if (isProvider && !hasRedirect) {
       router.replace('/(tabs)/requests'); // providers start on their services
     } else if (hasRedirect && router.canGoBack()) {
@@ -56,11 +64,11 @@ export default function LoginScreen() {
   return (
     <Page>
       <KeyboardAwareScrollViewCompat contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" bottomOffset={72}>
-        <IconButton icon="chevron-left" accessibilityLabel="Back" onPress={() => router.back()} />
+        <IconButton icon="chevron-left" accessibilityLabel="Back" onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/shop')} />
         <View style={styles.logo}><BrandMark /></View>
-        <Text style={[styles.title, { color: colors.foreground }]}>Welcome back</Text>
-        <Text style={[styles.copy, { color: colors.mutedForeground }]}>Sign in to pick up where you left off.</Text>
-        <FormField label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" returnKeyType="next" onSubmitEditing={() => passwordRef.current?.focus()} submitBehavior="submit" />
+        <Text style={[styles.title, { color: colors.foreground }]}>Sign in to Gibo</Text>
+        <Text style={[styles.copy, { color: colors.mutedForeground }]}>Use your Gmail or account email and password.</Text>
+        <FormField label="Email or Gmail" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" returnKeyType="next" onSubmitEditing={() => passwordRef.current?.focus()} submitBehavior="submit" />
         <FormField label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry inputRef={passwordRef} returnKeyType="go" onSubmitEditing={signIn} />
         <ActionButton label={loading ? 'Signing in...' : 'Sign in'} onPress={signIn} disabled={loading} />
         <View style={styles.bottom}>

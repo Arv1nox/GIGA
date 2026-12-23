@@ -14,7 +14,7 @@ type Method = {
 const methods: Method[] = [
   { title: 'Cash', hint: 'Pay the provider in cash once the job is done.', icon: 'dollar-sign', badge: 'Available' },
   { title: 'GCash or Maya', hint: "Once a request is accepted, tap Pay with QR in Requests or Chat to scan the provider's own QR.", icon: 'smartphone', badge: 'Available' },
-  { title: 'Card (Visa / debit)', hint: "Pay on the provider's own card terminal or payment link. GIGAribo does not process cards in the app.", icon: 'credit-card', badge: 'Available' },
+  { title: 'Card (Visa / debit)', hint: "Pay on the provider's own card terminal or payment link. Gibo does not process cards in the app.", icon: 'credit-card', badge: 'Available' },
 ];
 
 export default function PaymentMethodsScreen() {
@@ -50,7 +50,7 @@ export default function PaymentMethodsScreen() {
       <View style={[styles.note, { backgroundColor: colors.accent }]}>
         <Feather name="info" size={16} color={colors.primary} />
         <Text style={[styles.noteText, { color: colors.foreground }]}>
-          GIGAribo does not collect or store payment details. You pay the provider directly, and you get a receipt once the job is completed.
+          Gibo does not collect or store payment details. You pay the provider directly, and you get a receipt once the job is completed.
         </Text>
       </View>
     </SettingsPage>

@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import * as Location from 'expo-location';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { ActionButton, FormField, IconButton, Page } from '@/components/MarketplaceUI';
 import { useMarketplace } from '@/context/MarketplaceContext';
+import { supabase } from '@/lib/supabase';
 
 const suggestions = [
   'Bagumbayan Sur, Naga City',
@@ -18,11 +19,25 @@ const suggestions = [
 export default function LocationScreen() {
   const colors = useColors();
   const { location, setLocation } = useMarketplace();
+  const { onboarding, next } = useLocalSearchParams<{ onboarding?: string; next?: string }>();
   const [selected, setSelected] = useState(location);
   const [custom, setCustom] = useState('');
   const [loading, setLoading] = useState(false);
+  const startedOnboarding = useRef(false);
 
-  async function useCurrentLocation() {
+  async function finishLocation(finalLocation: string, continueOnboarding = false) {
+    setLocation(finalLocation);
+    if (continueOnboarding) {
+      await supabase.auth.updateUser({ data: { location_prompt_pending: false } });
+      const nextRoute: Href = next === '/add-service' ? '/add-service' : '/(tabs)/shop';
+      router.replace(nextRoute);
+      return;
+    }
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/shop');
+  }
+
+  async function useCurrentLocation(continueOnboarding = false) {
     setLoading(true);
     try {
       let latitude: number;
@@ -62,7 +77,11 @@ export default function LocationScreen() {
         const [place] = await Location.reverseGeocodeAsync({ latitude, longitude });
         address = [place?.district || place?.subregion, place?.city, place?.region].filter(Boolean).join(', ') || address;
       }
-      if (address) { setSelected(address); setCustom(''); }
+      if (address) {
+        setSelected(address);
+        setCustom('');
+        if (continueOnboarding) await finishLocation(address, true);
+      }
       else Alert.alert('Location found', 'Choose the matching service area from the list below.');
     } catch {
       Alert.alert("Couldn't get your location", 'You can still choose your neighborhood from the list.');
@@ -70,6 +89,12 @@ export default function LocationScreen() {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (onboarding !== '1' || startedOnboarding.current) return;
+    startedOnboarding.current = true;
+    void useCurrentLocation(true);
+  }, [onboarding]);
 
   function onCustomChange(text: string) {
     setCustom(text);
@@ -88,9 +113,7 @@ export default function LocationScreen() {
       Alert.alert('Enter a location', 'Type your address or choose one from the list.');
       return;
     }
-    setLocation(finalLocation);
-    if (router.canGoBack()) router.back();
-    else router.replace('/(tabs)/shop');
+    void finishLocation(finalLocation, onboarding === '1');
   }
 
   return (
@@ -107,42 +130,46 @@ export default function LocationScreen() {
             <Text style={{ color: colors.foreground, fontWeight: '700', fontSize: 11 }}>Your service area</Text>
           </View>
         </View>
-        <Text style={[styles.title, { color: colors.foreground }]}>Select your location</Text>
+        <Text style={[styles.title, { color: colors.foreground }]}>{onboarding === '1' ? 'Allow location access?' : 'Where do you need the service?'}</Text>
         <Text style={[styles.copy, { color: colors.mutedForeground }]}>
-          We'll show reliable home services near your neighborhood.
+          Choose your own address or another location for someone you are booking for.
         </Text>
-        <Pressable onPress={useCurrentLocation} style={[styles.currentLocation, { borderColor: colors.border, backgroundColor: colors.card }]}>
+        <Pressable onPress={() => { void useCurrentLocation(); }} style={[styles.currentLocation, { borderColor: colors.border, backgroundColor: colors.card }]}>
           <View style={[styles.locationIcon, { backgroundColor: colors.accent }]}><Feather name="crosshair" size={18} color={colors.primary} /></View>
           <View style={{ flex: 1 }}>
             <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '700' }}>{loading ? 'Finding your location…' : 'Use my current location'}</Text>
-            <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 3 }}>Your location stays on this device</Text>
+            <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 3 }}>The selected service address is shared when you book</Text>
           </View>
           <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
         </Pressable>
-        <Text style={[styles.label, { color: colors.mutedForeground }]}>OR TYPE YOUR ADDRESS</Text>
+        <Text style={[styles.label, { color: colors.mutedForeground }]}>SEARCH FOR A SERVICE ADDRESS</Text>
         <FormField
-          label="Your address"
+          label="Area, barangay, or city"
           value={custom}
           onChangeText={onCustomChange}
-          placeholder="Street, barangay, city"
+          placeholder="Search Naga City or another area"
           autoCapitalize="words"
           accessibilityLabel="Type your address"
         />
-        <Text style={[styles.label, { color: colors.mutedForeground }]}>POPULAR NEARBY</Text>
-        <View style={[styles.list, { borderColor: colors.border, backgroundColor: colors.card }]}>
-          {suggestions.map((address, index) => (
+        {(custom.trim() ? [custom.trim(), ...suggestions.filter((item) => item.toLowerCase().includes(custom.trim().toLowerCase()))] : suggestions).length > 0 ? (
+          <>
+            <Text style={[styles.label, { color: colors.mutedForeground }]}>{custom.trim() ? 'MATCHING LOCATIONS' : 'POPULAR NEARBY'}</Text>
+            <View style={[styles.list, { borderColor: colors.border, backgroundColor: colors.card }]}>
+          {(custom.trim() ? Array.from(new Set([custom.trim(), ...suggestions.filter((item) => item.toLowerCase().includes(custom.trim().toLowerCase()))])) : suggestions).map((address, index, list) => (
             <Pressable
-              key={address}
+              key={`${address}-${index}`}
               onPress={() => pickSuggestion(address)}
-              style={[styles.address, index < suggestions.length - 1 && { borderBottomColor: colors.border, borderBottomWidth: 1 }]}
+              style={[styles.address, index < list.length - 1 && { borderBottomColor: colors.border, borderBottomWidth: 1 }]}
             >
-              <Feather name="map-pin" size={16} color={selected === address ? colors.primary : colors.mutedForeground} />
-              <Text style={[styles.addressText, { color: colors.foreground, fontWeight: selected === address ? '700' : '500' }]}>{address}</Text>
+              <Feather name="map-pin" size={16} color={(selected === address || custom.trim() === address) ? colors.primary : colors.mutedForeground} />
+              <Text style={[styles.addressText, { color: colors.foreground, fontWeight: (selected === address || custom.trim() === address) ? '700' : '500' }]}>{address}</Text>
               {selected === address ? <Feather name="check" size={17} color={colors.primary} /> : null}
             </Pressable>
           ))}
-        </View>
-        <ActionButton label="Set this location" onPress={saveLocation} icon="arrow-right" />
+            </View>
+          </>
+        ) : null}
+        <ActionButton label={onboarding === '1' ? 'Use this service address' : 'Set service address'} onPress={saveLocation} icon="arrow-right" />
       </ScrollView>
     </Page>
   );
