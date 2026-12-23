@@ -77,7 +77,7 @@ function whenText(receipt: ReceiptData) {
 function receiptText(receipt: ReceiptData, viewer: 'customer' | 'provider') {
   const split = splitCommission(receipt.total, receipt.commissionRate);
   const lines = [
-    'GIGAribo receipt',
+    'Gibo receipt',
     `Receipt no.: ${receiptNumber(receipt.bookingId)}`,
     `Service: ${receipt.serviceTitle}`,
     `Provider: ${receipt.providerName}`,
@@ -88,7 +88,7 @@ function receiptText(receipt: ReceiptData, viewer: 'customer' | 'provider') {
     `Total: ${formatCheckoutPrice(split.total)}`,
   ];
   if (viewer === 'provider') {
-    lines.push(`GIGAribo commission (${formatRate(receipt.commissionRate)}): ${formatCheckoutPrice(split.commission)}`);
+    lines.push(`Gibo commission (${formatRate(receipt.commissionRate)}): ${formatCheckoutPrice(split.commission)}`);
     lines.push(`You receive: ${formatCheckoutPrice(split.providerNet)}`);
   }
   return lines.filter(Boolean).join('\n');
@@ -96,7 +96,7 @@ function receiptText(receipt: ReceiptData, viewer: 'customer' | 'provider') {
 
 type Props = {
   receipt: ReceiptData;
-  /** The customer sees the job total. The provider also sees GIGAribo's commission and what they keep. */
+  /** The customer sees the job total. The provider also sees Gibo's commission and what they keep. */
   viewer: 'customer' | 'provider';
   onClose: () => void;
   /** Provider only: opens the QR for sending the commission. */
@@ -135,7 +135,7 @@ export function ReceiptModal({ receipt, viewer, onClose, onPayCommission }: Prop
               <View style={[styles.icon, { backgroundColor: colors.accent }]}>
                 <Feather name="file-text" size={20} color={colors.primary} />
               </View>
-              <Text style={[styles.brand, { color: colors.foreground }]}>GIGAribo</Text>
+              <Text style={[styles.brand, { color: colors.foreground }]}>Gibo</Text>
               <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '700' }}>{provider ? 'Provider receipt' : 'Customer receipt'}</Text>
               <View style={[styles.badge, { backgroundColor: colors.accent }]}>
                 <Feather name="check-circle" size={12} color={LIVE} />
@@ -165,7 +165,7 @@ export function ReceiptModal({ receipt, viewer, onClose, onPayCommission }: Prop
               {provider ? (
                 <>
                   <View style={styles.row}>
-                    <Text style={[styles.label, { color: colors.mutedForeground }]}>GIGAribo commission · {COMMISSION_GROUP_LABELS[receipt.commissionGroup]} ({formatRate(receipt.commissionRate)})</Text>
+                    <Text style={[styles.label, { color: colors.mutedForeground }]}>Gibo commission · {COMMISSION_GROUP_LABELS[receipt.commissionGroup]} ({formatRate(receipt.commissionRate)})</Text>
                     <Text style={[styles.value, { color: colors.destructive }]}>- {formatCheckoutPrice(split.commission)}</Text>
                   </View>
                   <View style={[styles.totalBox, { backgroundColor: colors.accent }]}>
@@ -183,8 +183,8 @@ export function ReceiptModal({ receipt, viewer, onClose, onPayCommission }: Prop
 
             <Text style={[styles.note, { color: colors.mutedForeground }]}>
               {provider
-                ? `Please send the ${formatCheckoutPrice(split.commission)} commission to GIGAribo. Use the receipt number as the reference.`
-                : 'Payment goes straight to the provider. GIGAribo does not hold your money. Thank you for using GIGAribo!'}
+                ? `Please send the ${formatCheckoutPrice(split.commission)} commission to Gibo. Use the receipt number as the reference.`
+                : 'Payment goes straight to the provider. Gibo does not hold your money. Thank you for using Gibo!'}
             </Text>
 
             <View style={{ gap: 9, alignSelf: 'stretch' }}>

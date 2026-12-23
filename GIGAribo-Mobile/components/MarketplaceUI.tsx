@@ -70,7 +70,7 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
     <View style={styles.brand}>
       <Image source={brandLogo} style={{ width: size, height: size, borderRadius: 12 }} resizeMode="contain" />
       <Text style={[styles.brandName, { color: colors.foreground, fontSize: compact ? 17 : 20 }]}>
-        GIGA<Text style={{ color: colors.primary }}>ribo</Text>
+        Gibo
       </Text>
     </View>
   );

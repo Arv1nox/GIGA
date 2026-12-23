@@ -223,7 +223,7 @@ export default function BookingsScreen() {
                       <View style={styles.row}>
                         <Feather name="percent" size={13} color={colors.mutedForeground} />
                         <Text style={[styles.rowText, { color: colors.foreground }]}>
-                          GIGAribo commission {formatRate(receipt.commissionRate)} · {formatCheckoutPrice(split.commission)} · you receive {formatCheckoutPrice(split.providerNet)}
+                          Gibo commission {formatRate(receipt.commissionRate)} · {formatCheckoutPrice(split.commission)} · you receive {formatCheckoutPrice(split.providerNet)}
                         </Text>
                       </View>
                     ) : null}

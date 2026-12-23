@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "GIGAribo Mobile",
+    "name": "Gibo",
     "slug": "gigaribo-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -21,7 +21,13 @@
     },
     "plugins": [
       "expo-router",
-      "expo-splash-screen"
+      "expo-splash-screen",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Gibo to use your location to find services nearby. You can also choose another address."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

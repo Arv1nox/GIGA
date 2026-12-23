@@ -15,7 +15,7 @@ import { StartChatSheet } from '@/components/StartChatSheet';
 export default function ServiceDetailScreen() {
   const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { favorites, toggleFavorite, bookServiceDirectly, startChatRequest, hydrated, customServices } = useMarketplace();
+  const { favorites, toggleFavorite, bookServiceDirectly, startChatRequest, hydrated, customServices, location } = useMarketplace();
   // customServices is read so this screen re-renders when the shared list refreshes.
   void customServices;
   const { session } = useAuth();
@@ -56,7 +56,8 @@ export default function ServiceDetailScreen() {
   const paused = service.active === false;
   // Only the provider who added a service can edit it.
   const isOwner = Boolean(session && service.ownerId && service.ownerId === session.user.id);
-  const chosenArea = area ?? (service.serviceAreas.length === 1 ? service.serviceAreas[0] : null);
+  const chosenArea = area ?? location ?? (service.serviceAreas.length === 1 ? service.serviceAreas[0] : null);
+  const serviceLocationOptions = Array.from(new Set([location, ...service.serviceAreas].filter(Boolean)));
 
   function openBooking() {
     if (!service) return;
@@ -186,9 +187,12 @@ export default function ServiceDetailScreen() {
         </Pressable>
 
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Where do you need it?</Text>
+          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>Where should the provider go?</Text>
+          <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16 }}>
+            Use your saved address or choose another area. The provider will confirm availability.
+          </Text>
           <View style={styles.chips}>
-            {service.serviceAreas.map((item) => {
+            {serviceLocationOptions.map((item) => {
               const selected = chosenArea === item;
               return (
                 <Pressable

@@ -8,10 +8,10 @@ import { GIGA_COMMISSION_QR_URL } from '@/constants/commission';
 import { fetchProviderQr } from '@/lib/remotePayments';
 
 type Props = {
-  /** pay-provider: a customer scans the provider's own QR. commission: a provider scans GIGAribo's QR to send the commission. */
+  /** pay-provider: a customer scans the provider's own QR. commission: a provider scans Gibo's QR to send the commission. */
   mode: 'pay-provider' | 'commission';
   amount: number;
-  /** Who gets the money: the provider's business name, or GIGAribo's account name. */
+  /** Who gets the money: the provider's business name, or Gibo's account name. */
   payeeName: string;
   /** pay-provider only: the provider whose QR is shown. */
   ownerId?: string;
@@ -42,7 +42,7 @@ export function PaymentQrModal({ mode, amount, payeeName, ownerId, reference, on
   }, [commission, ownerId]);
 
   const missingText = commission
-    ? "GIGAribo's commission QR is not set up in the app yet. Please contact GIGAribo to send your commission."
+    ? "Gibo's commission QR is not set up in the app yet. Please contact Gibo to send your commission."
     : `${payeeName} has not added a payment QR yet. Ask them in the chat how to pay, or pay them directly after the service.`;
 
   return (
@@ -53,7 +53,7 @@ export function PaymentQrModal({ mode, amount, payeeName, ownerId, reference, on
             <View style={[styles.icon, { backgroundColor: colors.accent }]}>
               <Feather name={commission ? 'percent' : 'smartphone'} size={20} color={colors.primary} />
             </View>
-            <Text style={[styles.title, { color: colors.foreground }]}>{commission ? 'Send GIGAribo commission' : `Pay ${payeeName}`}</Text>
+            <Text style={[styles.title, { color: colors.foreground }]}>{commission ? 'Send Gibo commission' : `Pay ${payeeName}`}</Text>
             <Text style={[styles.amount, { color: colors.primary }]}>{formatCheckoutPrice(amount)}</Text>
             {reference ? <Text style={{ color: colors.mutedForeground, fontSize: 11, fontWeight: '700' }}>Ref. {reference}</Text> : null}
 
@@ -62,7 +62,7 @@ export function PaymentQrModal({ mode, amount, payeeName, ownerId, reference, on
                 <ActivityIndicator color={colors.primary} />
               ) : qrUrl && !imageFailed ? (
                 // The QR sits on white so every e-wallet app can scan it, even in dark mode.
-                <Image source={{ uri: qrUrl }} style={styles.qr} resizeMode="contain" accessibilityLabel={commission ? 'GIGAribo commission QR code' : `${payeeName} payment QR code`} onError={() => setImageFailed(true)} />
+                <Image source={{ uri: qrUrl }} style={styles.qr} resizeMode="contain" accessibilityLabel={commission ? 'Gibo commission QR code' : `${payeeName} payment QR code`} onError={() => setImageFailed(true)} />
               ) : (
                 <View style={styles.missing}>
                   <Feather name="alert-circle" size={22} color="#5B667F" />
@@ -75,7 +75,7 @@ export function PaymentQrModal({ mode, amount, payeeName, ownerId, reference, on
               <Text style={[styles.hint, { color: colors.mutedForeground }]}>
                 {commission
                   ? `Open your e-wallet or banking app, scan this QR and send exactly ${formatCheckoutPrice(amount)} to ${payeeName}. Put the reference in the note.`
-                  : `Open your e-wallet or banking app and scan this QR, or take a screenshot and upload it there. Send ${formatCheckoutPrice(amount)} straight to ${payeeName}. GIGAribo does not hold the money.`}
+                  : `Open your e-wallet or banking app and scan this QR, or take a screenshot and upload it there. Send ${formatCheckoutPrice(amount)} straight to ${payeeName}. Gibo does not hold the money.`}
               </Text>
             ) : null}
 

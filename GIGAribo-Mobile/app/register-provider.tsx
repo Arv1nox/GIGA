@@ -1,15 +1,18 @@
 import React, { useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
 import { useColors } from '@/hooks/useColors';
 import { ActionButton, BrandMark, FormField, IconButton, Page } from '@/components/MarketplaceUI';
+import { ProviderUploadField, type PickedProviderFile } from '@/components/ProviderUploadField';
+import { TermsAgreement } from '@/components/TermsAgreement';
 import { useMarketplace } from '@/context/MarketplaceContext';
 import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
 import { supabase } from '@/lib/supabase';
-import { keepPendingQr, saveProviderQr } from '@/lib/remotePayments';
+import { queueProviderDocuments, uploadPendingProviderDocuments, type ProviderDocument } from '@/lib/providerDocuments';
 
 export default function RegisterProviderScreen() {
   const colors = useColors();
@@ -23,23 +26,39 @@ export default function RegisterProviderScreen() {
   const [area, setArea] = useState('Naga City');
   const [about, setAbout] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  // The QR customers scan to pay this provider (optional now, can be changed any time in Account > Payment QR).
-  const [qrUri, setQrUri] = useState<string | null>(null);
-  const [qrType, setQrType] = useState<string | null>(null);
+  const [governmentId, setGovernmentId] = useState<PickedProviderFile | null>(null);
+  const [signedContract, setSignedContract] = useState<PickedProviderFile | null>(null);
+  const [profilePhoto, setProfilePhoto] = useState<PickedProviderFile | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
   const nameRef = useRef<TextInput>(null);
   const emailRef = useRef<TextInput>(null);
   const passwordRef = useRef<TextInput>(null);
   const phoneRef = useRef<TextInput>(null);
   const areaRef = useRef<TextInput>(null);
 
-  async function pickQr() {
+  async function pickImage(setFile: (file: PickedProviderFile) => void) {
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.9 });
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.9 });
       if (result.canceled || !result.assets[0]) return;
-      setQrUri(result.assets[0].uri);
-      setQrType(result.assets[0].mimeType ?? null);
+      const asset = result.assets[0];
+      setFile({ uri: asset.uri, name: asset.fileName ?? 'provider-photo.jpg', mimeType: asset.mimeType ?? 'image/jpeg' });
     } catch {
       Alert.alert('Could not open photos', 'Allow photo access in your settings and try again.');
+    }
+  }
+
+  async function pickContract() {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/*'],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets[0]) return;
+      const file = result.assets[0];
+      setSignedContract({ uri: file.uri, name: file.name, mimeType: file.mimeType ?? null });
+    } catch {
+      Alert.alert('Could not open files', 'Try selecting the signed provider contract again.');
     }
   }
 
@@ -66,10 +85,19 @@ export default function RegisterProviderScreen() {
       Alert.alert('Review your details', 'Add the place where you are based, for example Naga City.');
       return;
     }
+    if (!governmentId || !signedContract || !profilePhoto || !termsAccepted) {
+      Alert.alert('Complete provider registration', 'Upload a valid ID, signed provider contract, and profile photo, then accept the Terms of Service.');
+      return;
+    }
     if (isSubmitting) return;
 
     setIsSubmitting(true);
     try {
+      const documents: ProviderDocument[] = [
+        { ...governmentId, kind: 'government_id' },
+        { ...signedContract, kind: 'signed_contract' },
+        { ...profilePhoto, kind: 'profile_photo' },
+      ];
       const { data, error } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
@@ -81,43 +109,32 @@ export default function RegisterProviderScreen() {
             base_area: cleanArea,
             phone: cleanPhone,
             about: about.trim(),
+            location_prompt_pending: true,
           },
         },
       });
 
       if (error) {
-        Alert.alert('Registration failed', /already registered/i.test(error.message) ? 'This email already has a GIGAribo account. Sign in with it, then open Account and tap "Become a provider".' : error.message);
+        Alert.alert('Registration failed', /already registered/i.test(error.message) ? 'This email already has a Gibo account. Sign in with it, then open Account and tap "Become a provider".' : error.message);
         return;
       }
 
       // Supabase hides whether an email exists: with email confirmation on, a repeat sign-up returns a user with no identities.
       if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        Alert.alert('Email already registered', 'This email already has a GIGAribo account. Sign in with it, then open Account and tap "Become a provider" to offer services with the same account.', [{ text: 'Sign in', onPress: () => router.replace('/login') }, { text: 'Cancel', style: 'cancel' }]);
+        Alert.alert('Email already registered', 'This email already has a Gibo account. Sign in with it, then open Account and tap "Become a provider" to offer services with the same account.', [{ text: 'Sign in', onPress: () => router.replace('/login') }, { text: 'Cancel', style: 'cancel' }]);
         return;
       }
 
-
-      // Send the payment QR to the shared database, or keep it on this phone until the provider can sign in.
-      let qrSaved = !qrUri;
-      if (qrUri && data.user) {
-        if (data.session) {
-          try {
-            await saveProviderQr(qrUri, data.user.id, qrType);
-            qrSaved = true;
-          } catch {
-            await keepPendingQr(data.user.id, qrUri, qrType);
-          }
-        } else {
-          await keepPendingQr(data.user.id, qrUri, qrType);
-          qrSaved = true;
-        }
-      }
+      if (data.user) await queueProviderDocuments(data.user.id, documents);
+      const documentsUploaded = data.session && data.user
+        ? await uploadPendingProviderDocuments(data.user.id)
+        : false;
 
       // Email confirmation is required before the user can sign in.
       if (!data.session) {
         Alert.alert(
           'Verify your email',
-          'Your provider account was created! Please check your email and verify it before signing in.',
+          'Your provider account was created. Verify your email, then sign in to finish uploading your private registration files.',
           [{ text: 'OK', onPress: () => router.replace('/login') }]
         );
         return;
@@ -126,10 +143,10 @@ export default function RegisterProviderScreen() {
       updateProfile({ name: cleanName, email: cleanEmail, phone: cleanPhone });
       Alert.alert(
         'Provider account created',
-        qrSaved
-          ? 'Next, add the services you offer so customers can find you.'
-          : 'Your QR could not be saved yet. You can add it again in Account > Payment QR. Next, add the services you offer so customers can find you.',
-        [{ text: 'Add a service', onPress: () => router.replace('/add-service') }]
+        documentsUploaded
+          ? 'Your private registration files were uploaded. Set your service location, then add the services you offer.'
+          : 'Your account is ready, but private files could not upload yet. Check that the provider-verification storage setup is installed. Set your service location to continue.',
+        [{ text: 'Continue', onPress: () => router.replace({ pathname: '/location', params: { onboarding: '1', next: '/add-service' } }) }]
       );
     } catch (error) {
       Alert.alert('Something went wrong', error instanceof Error ? error.message : 'Please try again.');
@@ -222,38 +239,40 @@ export default function RegisterProviderScreen() {
           textAlignVertical="top"
         />
 
-        <View style={{ gap: 7 }}>
-          <Text style={{ color: colors.mutedForeground, fontSize: 12, fontWeight: '700' }}>Payment QR (optional)</Text>
-          <View style={[styles.qrCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <View style={styles.qrPreview}>
-              {qrUri ? (
-                <Image source={{ uri: qrUri }} style={styles.qrImage} resizeMode="contain" accessibilityLabel="Your payment QR code" />
-              ) : (
-                <Feather name="grid" size={24} color="#5B667F" />
-              )}
-            </View>
-            <View style={{ flex: 1, gap: 8 }}>
-              <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16 }}>
-                Upload the QR of your GCash, Maya or bank account. Customers scan it and the payment goes straight to you. You can change it any time in Account.
-              </Text>
-              <View style={styles.qrActions}>
-                <Pressable accessibilityRole="button" onPress={() => { void pickQr(); }} style={[styles.qrButton, { backgroundColor: colors.accent }]}>
-                  <Feather name="upload" size={13} color={colors.primary} />
-                  <Text style={{ color: colors.primary, fontSize: 12, fontWeight: '800' }}>{qrUri ? 'Change QR' : 'Upload QR'}</Text>
-                </Pressable>
-                {qrUri ? (
-                  <Pressable accessibilityRole="button" onPress={() => { setQrUri(null); setQrType(null); }} hitSlop={8}>
-                    <Text style={{ color: colors.destructive, fontSize: 12, fontWeight: '700' }}>Remove</Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            </View>
-          </View>
+        <View style={{ gap: 9 }}>
+          <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '800' }}>Provider verification</Text>
+          <Text style={{ color: colors.mutedForeground, fontSize: 11, lineHeight: 16 }}>
+            These files are private to your account. Upload your own valid ID and a signed copy of the provider agreement.
+          </Text>
+          <ProviderUploadField
+            title="Valid government ID"
+            detail="Photo of a current, valid ID"
+            value={governmentId}
+            onPick={() => { void pickImage(setGovernmentId); }}
+            onRemove={() => setGovernmentId(null)}
+          />
+          <ProviderUploadField
+            title="Signed provider contract"
+            detail="PDF or image of your signed agreement"
+            value={signedContract}
+            onPick={() => { void pickContract(); }}
+            onRemove={() => setSignedContract(null)}
+          />
+          <ProviderUploadField
+            title="Profile photo"
+            detail="Clear photo of yourself"
+            value={profilePhoto}
+            image
+            onPick={() => { void pickImage(setProfilePhoto); }}
+            onRemove={() => setProfilePhoto(null)}
+          />
         </View>
 
         <Text style={[styles.disclaimer, { color: colors.mutedForeground }]}>
-          Your account information is securely managed by Supabase.
+          Uploads are stored privately. Run the provider verification storage setup in Supabase before launching.
         </Text>
+
+        <TermsAgreement checked={termsAccepted} onChange={setTermsAccepted} />
 
         <ActionButton label={isSubmitting ? 'Creating account...' : 'Create provider account'} onPress={createProviderAccount} disabled={isSubmitting} />
 
@@ -275,9 +294,4 @@ const styles = StyleSheet.create({
   copy: { fontSize: 13, marginTop: -10 },
   disclaimer: { fontSize: 11, lineHeight: 16, marginTop: -6 },
   signin: { flexDirection: 'row', justifyContent: 'center', marginTop: 'auto' },
-  qrCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 16, padding: 12 },
-  qrPreview: { width: 86, height: 86, borderRadius: 12, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  qrImage: { width: 80, height: 80 },
-  qrActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  qrButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 11, paddingHorizontal: 11, paddingVertical: 7 },
 });

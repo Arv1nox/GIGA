@@ -14,7 +14,7 @@ export default function AboutScreen() {
       <SectionCard>
         <BrandMark />
         <Text style={[styles.copy, { color: colors.foreground }]}>
-          GIGAribo is a neighborhood-first way to find home services in the Philippines.
+          Gibo is a neighborhood-first way to find home services in the Philippines.
         </Text>
         <View style={[styles.versionRow, { borderTopColor: colors.border }]}>
           <Text style={[styles.label, { color: colors.mutedForeground }]}>Version</Text>

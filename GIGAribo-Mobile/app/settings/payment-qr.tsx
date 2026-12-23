@@ -13,7 +13,7 @@ import { DEFAULT_ACCEPTED_METHODS, PAYMENT_METHODS, PAYMENT_METHOD_INFO, type Pa
 
 type Status = { kind: 'error' | 'success'; message: string } | null;
 
-/** Provider: add, change or remove the QR customers scan to pay you, and see GIGAribo's commission rates. */
+/** Provider: add, change or remove the QR customers scan to pay you, and see Gibo's commission rates. */
 export default function PaymentQrScreen() {
   const colors = useColors();
   const { session, isProvider, loading: authLoading } = useAuth();
@@ -122,7 +122,7 @@ export default function PaymentQrScreen() {
 
       <SectionCard>
         <Text style={[styles.heading, { color: colors.foreground }]}>Payment methods you accept</Text>
-        <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 18 }}>Customers choose one of these at checkout. Payments go straight to you; GIGAribo does not hold the money.</Text>
+        <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 18 }}>Customers choose one of these at checkout. Payments go straight to you; Gibo does not hold the money.</Text>
         {PAYMENT_METHODS.map((method) => {
           const info = PAYMENT_METHOD_INFO[method];
           const on = accepted.includes(method);
@@ -160,9 +160,9 @@ export default function PaymentQrScreen() {
       </SectionCard>
 
       <SectionCard>
-        <Text style={[styles.heading, { color: colors.foreground }]}>GIGAribo commission</Text>
+        <Text style={[styles.heading, { color: colors.foreground }]}>Gibo commission</Text>
         <Text style={{ color: colors.mutedForeground, fontSize: 12, lineHeight: 18 }}>
-          After a job is completed, you send GIGAribo a percentage of the job total. The rate depends on the type of service, and your receipt shows the exact amount.
+          After a job is completed, you send Gibo a percentage of the job total. The rate depends on the type of service, and your receipt shows the exact amount.
         </Text>
         <View style={{ gap: 9 }}>
           {groups.map((group, index) => (

@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { uploadPendingQr } from '@/lib/remotePayments';
+import { uploadPendingProviderDocuments } from '@/lib/providerDocuments';
 
 export type UserRole = 'customer' | 'provider';
 
@@ -75,7 +76,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // A provider who picked a payment QR at sign-up (before they could sign in) gets it uploaded the first time they are signed in.
   const providerId = getRole(session) === 'provider' ? session?.user.id ?? null : null;
   useEffect(() => {
-    if (providerId) void uploadPendingQr(providerId);
+    if (providerId) {
+      void uploadPendingQr(providerId);
+      void uploadPendingProviderDocuments(providerId);
+    }
   }, [providerId]);
 
   const value = useMemo(() => {

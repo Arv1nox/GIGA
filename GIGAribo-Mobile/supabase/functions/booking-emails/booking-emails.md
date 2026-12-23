@@ -10,7 +10,7 @@ Uses Brevo's free plan (about 300 emails a day). No domain needed: you verify yo
 5. Supabase > Edge Functions > Secrets, add:
    - `BREVO_API_KEY` = the key from step 3
    - `EMAIL_FROM` = your verified support email
-   - `EMAIL_FROM_NAME` = GIGAribo
+   - `EMAIL_FROM_NAME` = Gibo
    - `WEBHOOK_SECRET` = a long random password you make up
 6. Supabase > Database > Webhooks > Create webhook:
    - Table: `bookings`, event: **Update** only
